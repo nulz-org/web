@@ -9,7 +9,7 @@ const groups = [
   ['ROM editor', '#workspace', 'RomRaider XML', 'nulz JSON', '2D curves', '3D maps', 'Multi-ROM diff', 'Copy cells', 'Mirror tables', 'Undo & redo'],
   ['Live tuning', '#live', 'RAM sync', 'Live tables', 'Scalars', 'Switches', 'Cell tracking', 'Dwell heatmaps', 'Hit counts', 'Cell statistics'],
   ['ECU tools', '#flashing', 'Read & write ROM', 'Backup', 'Checksums', 'Verification', 'Recovery', 'DTC manager', 'Readiness', 'Fuel trims'],
-  ['Telemetry', '#adapters', 'CAN', 'ISO-TP', 'J2534', 'K-Line', 'OBD-II', 'DBC', 'Raw bus capture', 'Listen only', 'Wideband', 'GPS'],
+  ['Telemetry', '#adapters', 'CAN', 'ISO-TP', 'UDS', 'J2534', 'K-Line', 'OBD-II', 'DBC', 'Raw bus capture', 'Listen only', 'Wideband', 'GPS'],
   ['Recording & replay', docs + 'features.md', 'MLG', 'CSV', 'TRC', 'candump', 'A/B loops', 'Markers', 'Frame stepping', 'Clip export', 'Crash recovery'],
   ['Workspace', '#layouts', 'Drag & drop', 'Number cards', 'Gauges', 'Bars', 'Time plots', 'Channel tables', 'Notes', 'Tabs', 'Themes'],
   ['Analysis', docs + 'features.md', 'Road dyno', 'Acceleration timers', 'Run overlays', 'Virtual channels', 'Event detection', 'Log correlation'],

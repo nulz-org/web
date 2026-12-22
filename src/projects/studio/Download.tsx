@@ -1,9 +1,17 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
-import { downloads, repository, version } from './product'
+import { fetchLatestRelease, repository, type ReleaseInfo } from './product'
 
 export function Download() {
   const ref = useRef<HTMLDetailsElement>(null)
+  const [release, setRelease] = useState<ReleaseInfo>()
+  useEffect(() => {
+    let active = true
+    fetchLatestRelease().then(latest => {
+      if (active && latest) setRelease(latest)
+    })
+    return () => { active = false }
+  }, [])
   useEffect(() => {
     const menu = ref.current!
     const outside = (e: Event) => {
@@ -43,11 +51,11 @@ export function Download() {
 
   return <details className="download" ref={ref}>
     <summary>
-      <Icon name="download" size={18} /> Download Studio <span>v{version}</span>
+      <Icon name="download" size={18} /> Download Studio{release && <span>v{release.version}</span>}
       <Icon name="down" />
     </summary>
     <div className="packages">
-      {downloads.map(({ platform, arch, file, url }) =>
+      {release?.downloads.map(({ platform, arch, file, url }) =>
         <a key={platform} href={url}><strong>{platform}</strong>{arch}<span>{file}</span><Icon name="download" /></a>)}
       <div>
         <a href={`${repository}/releases`} target="_blank" rel="noopener noreferrer">All releases <Icon name="external" size={13} /></a>

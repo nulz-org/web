@@ -102,10 +102,9 @@ export default function Studio() {
           <Benefits />
           <span>All in one</span><span>workspace.</span>
         </h1>
-        <p>Record a pull, find the cells you hit and tune them live.</p>
+        <p>Free, extensible, universal tool for editing calibrations, flashing ECUs, and recording and exploring logs.</p>
         <div className="install">
           <Download />
-          <small><a href={repository} target="_blank" rel="noopener noreferrer">Free &amp; Open Source</a></small>
         </div>
       </div>
     </ProjectPage>

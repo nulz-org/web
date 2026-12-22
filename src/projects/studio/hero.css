@@ -69,7 +69,7 @@
     background-clip: text; color: transparent; padding-bottom: .18em; margin-bottom: -.18em;
   }
   h1 span:last-child { padding-bottom: .07em }
-  .headline p { font-size: clamp(16px, 1.3vw, 22px); letter-spacing: -.019em; color: #c2c6d2; line-height: 1.5; text-wrap: balance }
+  .headline p { max-width: 54ch; margin: 0 auto; font-size: clamp(16px, 1.3vw, 22px); letter-spacing: -.019em; color: #c2c6d2; line-height: 1.5; text-wrap: balance }
   .install { width: min(354px, 100%); margin: clamp(28px, 4vh, 44px) auto 0 }
   .install summary {
     border-radius: 3px; gap: 14px; font-weight: 600; font-size: 12px; letter-spacing: .14em; padding: 0 21px;
@@ -77,12 +77,10 @@
   }
   .install summary:hover { background: linear-gradient(106deg, #3569ff, #1e52e8) }
   .install summary span { color: #dae6ff; font-size: 11px; margin-left: auto; letter-spacing: .025em; text-transform: none }
-  .install summary svg:last-child { margin-left: 0 }
+  .install summary svg:last-child { margin-left: auto }
+  .install summary span + svg:last-child { margin-left: 0 }
   .install .packages > div { justify-content: flex-end }
-  .headline .install small { font: 12px/1.5 'Geist Variable', sans-serif; text-transform: none; letter-spacing: 0 }
-  .headline .install small a:hover { text-decoration: underline }
   .headline:has(details[open]) { position: relative; z-index: 2 }
-  .install small { display: block; color: #b3b9cc; margin-top: 18px; font-size: 10px; letter-spacing: .14em }
   .install .packages { width: 100%; text-align: left; border-radius: 3px }
   @media (prefers-reduced-motion: no-preference) {
     @keyframes resolve-line {

@@ -5,7 +5,7 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import Home from '../src/pages/Home'
 import { home, projects, resolveProject, site } from '../src/projects'
-import { downloads, checksums, version } from '../src/projects/studio/product'
+import { parseRelease, repository } from '../src/projects/studio/product'
 import { edits, flashSize, flashState, phases } from '../src/projects/studio/flash'
 import { cell, cols, correlate, interpolate, last, loads, log, sample, speeds, stock, wrap } from '../src/projects/studio/replay'
 
@@ -64,13 +64,29 @@ for (const project of projects) {
   })
 }
 
-test('the release and checksums refer to the same tag', () => {
-  assert.equal(downloads.length, 2)
-  for (const { url, file } of downloads) {
-    assert.ok(url.startsWith(checksums.slice(0, checksums.lastIndexOf('/') + 1)))
-    assert.ok(url.includes(`/v${version}/nulz-v${version}-`))
-    assert.ok(url.endsWith(file))
-  }
+test('parseRelease selects the latest non-draft release with both desktop installers', () => {
+  const prefix = `${repository}/releases/download/`
+  const parsed = parseRelease([
+    { draft: true, tag_name: 'v1.0.0-rc.7', assets: [
+      { name: 'nulz-v1.0.0-rc.7-macos-arm64.zip', browser_download_url: `${prefix}v1.0.0-rc.7/nulz-v1.0.0-rc.7-macos-arm64.zip` },
+      { name: 'nulz-v1.0.0-rc.7-windows-x64-setup.exe', browser_download_url: `${prefix}v1.0.0-rc.7/nulz-v1.0.0-rc.7-windows-x64-setup.exe` },
+    ] },
+    { draft: false, tag_name: 'v1.0.0-rc.6', assets: [
+      { name: 'nulz-v1.0.0-rc.6-macos-arm64.zip', browser_download_url: `${prefix}v1.0.0-rc.6/nulz-v1.0.0-rc.6-macos-arm64.zip` },
+    ] },
+    { draft: false, tag_name: 'v1.0.0-rc.5', assets: [
+      { name: 'nulz-v1.0.0-rc.5-macos-arm64.zip', browser_download_url: `${prefix}v1.0.0-rc.5/nulz-v1.0.0-rc.5-macos-arm64.zip` },
+      { name: 'nulz-v1.0.0-rc.5-windows-x64-setup.exe', browser_download_url: `${prefix}v1.0.0-rc.5/nulz-v1.0.0-rc.5-windows-x64-setup.exe` },
+    ] },
+  ])
+  assert.equal(parsed?.version, '1.0.0-rc.5')
+  assert.deepEqual(parsed?.downloads.map(d => d.platform), ['macOS', 'Windows'])
+  assert.equal(parseRelease([
+    { draft: false, tag_name: 'v9.9.9', assets: [
+      { name: 'nulz-v9.9.9-macos-arm64.zip', browser_download_url: 'https://evil.example/a.zip' },
+      { name: 'nulz-v9.9.9-windows-x64-setup.exe', browser_download_url: 'https://evil.example/a.exe' },
+    ] },
+  ]), undefined)
 })
 
 test('the highlighted map cell follows both channels across the whole recording', () => {
@@ -189,11 +205,14 @@ test('the spark advance display tracks the active cells and changes only after R
   })
 })
 
-test('the hero includes the release on the download button and the CAN demo starts inactive', async () => {
+test('the hero download button omits version until GitHub resolves and the CAN demo starts inactive', async () => {
   const { default: Studio } = await import('../src/projects/studio/Studio')
   const html = renderToString(createElement(Studio))
   const hero = html.slice(html.indexOf('class="hero"'), html.indexOf('id="workspace"'))
-  assert.ok(hero.slice(hero.indexOf('<summary>'), hero.indexOf('</summary>')).includes(version))
+  const summary = hero.slice(hero.indexOf('<summary>'), hero.indexOf('</summary>'))
+  assert.match(summary, /Download Studio/)
+  assert.doesNotMatch(summary, /<span>/)
+  assert.ok(hero.includes(`${repository}/releases`))
   assert.doesNotMatch(hero, /SHA256SUMS|>Demo<|class="release"/)
   assert.match(html, /Control via CAN/)
   assert.doesNotMatch(html, /data-on="true"|macOS &amp; Windows|<animateMotion/)
