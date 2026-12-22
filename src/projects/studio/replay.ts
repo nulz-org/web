@@ -38,10 +38,10 @@ export const log = Array.from({ length: last + 1 }, (_, i) => generate(i))
 export const sample = (i: number) => log[i]
 export const cell = (i: number) => log[i].cell
 export const channels = [
-  { key: 'rpm', label: 'Engine speed', unit: 'rpm', color: '#449fff', min: 0, max: 7000 },
-  { key: 'load', label: 'Load', unit: '%', color: '#ffb238', min: 0, max: 110 },
-  { key: 'throttle', label: 'Throttle', unit: '%', color: '#5adce2', min: 0, max: 105 },
-  { key: 'lambda', label: 'Lambda', unit: 'λ', color: '#bcde59', min: .7, max: 1.1 },
+  { key: 'rpm', label: 'Engine speed', unit: 'rpm', color: '#69a9ed', min: 0, max: 7000 },
+  { key: 'load', label: 'Load', unit: '%', color: '#ffc34c', min: 0, max: 110 },
+  { key: 'throttle', label: 'Throttle', unit: '%', color: '#62ca63', min: 0, max: 105 },
+  { key: 'lambda', label: 'Lambda', unit: 'λ', color: '#5adce2', min: .7, max: 1.1 },
 ] as const
 
 export function interpolate(map: number[], x: number, y: number) {

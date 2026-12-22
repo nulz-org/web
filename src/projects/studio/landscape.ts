@@ -42,8 +42,8 @@ void main() {
   float line = float(iy % 12 == 0 || ix % 20 == 0);
   float crest = exp(-v * 8.);
   float ripple = .5 + .5 * sin(45. * v + 21. * u + 3. * phase);
-  light = mix(vec3(.018,.065,.49), vec3(.11,.28,1.), ripple * .55 + crest * .45);
-  light += vec3(.28,.46,.81) * (crest + line * .34);
+  light = mix(vec3(.018,.075,.52), vec3(.086,.278,.92), ripple * .55 + crest * .45);
+  light += vec3(.22,.44,.86) * (crest + line * .34);
   light += vec3(.64,.78,1.) * (beam + hit);
   light *= (.13 + .82 * seed.z) * (1. - .86 * v);
   float size = .8 + .87 * seed.z + line * .32;

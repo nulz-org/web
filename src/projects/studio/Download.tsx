@@ -50,7 +50,7 @@ export function Download() {
       {downloads.map(({ platform, arch, file, url }) =>
         <a key={platform} href={url}><strong>{platform}</strong>{arch}<span>{file}</span><Icon name="download" /></a>)}
       <div>
-        <a href={`${repository}/releases`}>All releases <Icon name="external" size={13} /></a>
+        <a href={`${repository}/releases`} target="_blank" rel="noopener noreferrer">All releases <Icon name="external" size={13} /></a>
       </div>
     </div>
   </details>

@@ -235,8 +235,8 @@ function render(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, clientWi
 
   // Illuminate the active slice and leave a fading trail of measured positions.
   const glow = c.createRadialGradient(hitX, hitY, 0, hitX, hitY, 130)
-  glow.addColorStop(0, '#155afa50')
-  glow.addColorStop(1, '#173bff00')
+  glow.addColorStop(0, '#1647db55')
+  glow.addColorStop(1, '#1647db00')
   c.fillStyle = glow
   c.fillRect(hitX - 130, hitY - 130, 260, 260)
 
@@ -250,11 +250,11 @@ function render(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, clientWi
     if (y === 0) c.moveTo(sx, sy); else c.lineTo(sx, sy)
   }
   c.lineWidth = 2
-  c.strokeStyle = '#1255d4'
+  c.strokeStyle = '#1647db'
   c.stroke()
 
   c.lineWidth = 5
-  c.strokeStyle = '#1334d3'
+  c.strokeStyle = '#1d54e8'
   let nextX = hitX, nextY = hitY
   for (let i = 1; i <= 65; i++) {
     const s = log[(frame - i + log.length) % log.length]
@@ -272,7 +272,7 @@ function render(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, clientWi
 
   c.beginPath()
   c.arc(hitX, hitY, 10, 0, tau)
-  c.fillStyle = '#063ef9'
+  c.fillStyle = '#1647db'
   c.fill()
   c.beginPath()
   c.arc(hitX, hitY, 14 + 3 * Math.sin(phase * 14), 0, tau)

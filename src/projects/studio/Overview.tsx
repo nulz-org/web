@@ -38,10 +38,14 @@ export function Overview() {
         <svg className="glow" viewBox="0 0 299 136" width="60" height="32"><use href="/studio.svg#mark" /></svg>
       </i>
       <strong>nulz studio</strong><span>AI Agent · Local MCP · UI picker<br />ROM edits · Confirmed CAN commands</span></a>
-    {groups.map(([title, href, ...tools], i) => <a href={href} key={title} style={{animationDelay: -i * 1.5 + 's'}}>
-      <strong>{title}</strong>
-      <span>{tools.map(tool => <span key={tool}>{tool}</span>)}</span>
-    </a>)}
+    {groups.map(([title, href, ...tools], i) => {
+      const external = href.startsWith('http')
+      return <a href={href} key={title} style={{animationDelay: -i * 1.5 + 's'}}
+        target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>
+        <strong>{title}</strong>
+        <span>{tools.map(tool => <span key={tool}>{tool}</span>)}</span>
+      </a>
+    })}
   </div>
 }
 
@@ -80,6 +84,6 @@ export function Adapters() {
         <div className="status-bar"><b>Connected</b><span>Receiving telemetry</span></div>
       </Window>
     </div>
-    <p className="caption">Available operations depend on the driver, ECU and plugin. <a href={docs + 'integrations.md'}>Adapter and driver guide</a></p>
+    <p className="caption">Available operations depend on the driver, ECU and plugin. <a href={docs + 'integrations.md'} target="_blank" rel="noopener noreferrer">Adapter and driver guide</a></p>
   </div>
 }

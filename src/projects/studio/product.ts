@@ -12,9 +12,12 @@ export const checksums = `${assets}/SHA256SUMS.txt`
 export const studio = {
   slug: 'studio',
   name: 'nulz studio',
+  summary: 'Record and replay ECU telemetry, compare ROM maps, and flash supported control units in one desktop app for macOS and Windows.',
   title: 'nulz studio · ECU tuning, telemetry and ROM calibration',
   description: 'Record and replay ECU telemetry, compare ROM maps and flash supported control units in one desktop app for macOS and Windows.',
   icon: '/studio.svg',
+  logo: '/marks/studio-night.svg',
+  accent: '#1647DB',
   repository,
   docs: `${repository}/tree/master/docs`,
   license: `${repository}/blob/master/LICENSE`,

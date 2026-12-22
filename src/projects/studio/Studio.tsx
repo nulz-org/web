@@ -64,9 +64,9 @@ const chapters: Chapter[] = [
         <Download />
       </div>
       <div className="resources">
-        <a href={`${repository}#quick-start`}>Build from source <Icon name="external" size={13} /></a>
-        <a href={`${repository}/blob/master/docs/plugins.md`}>Plugin guide <Icon name="external" size={13} /></a>
-        <a href={studio.license}>License</a>
+        <a href={`${repository}#quick-start`} target="_blank" rel="noopener noreferrer">Build from source <Icon name="external" size={13} /></a>
+        <a href={`${repository}/blob/master/docs/plugins.md`} target="_blank" rel="noopener noreferrer">Plugin guide <Icon name="external" size={13} /></a>
+        <a href={studio.license} target="_blank" rel="noopener noreferrer">License</a>
       </div>
     </div>,
   },
@@ -94,9 +94,9 @@ export default function Studio() {
   return <Session>
     <ProjectPage rootRef={rootRef} reelRef={reelRef} project={studio}
       backdrop={<SignalField />}
-      brand={<img src="/studio-wordmark.png" alt={studio.name} width="1280" height="640" fetchPriority="high" decoding="async" />}
+      brand={<img src={studio.logo} alt={studio.name} width="1166" height="146" fetchPriority="high" decoding="async" />}
       chapters={chapters} preview={<Workspace />}
-      credit={<>Page design inspired by awesome <a href="https://stencil.so/tern">Tern <Icon name="external" size={12} /></a></>}>
+      credit={<>Page design inspired by awesome <a href="https://stencil.so/tern" target="_blank" rel="noopener noreferrer">Tern <Icon name="external" size={12} /></a></>}>
       <div className="headline">
         <h1 aria-label="ECU flashing, live tuning and log analysis in one workspace">
           <Benefits />
@@ -105,7 +105,7 @@ export default function Studio() {
         <p>Record a pull, find the cells you hit and tune them live.</p>
         <div className="install">
           <Download />
-          <small><a href={repository}>Free &amp; Open Source</a></small>
+          <small><a href={repository} target="_blank" rel="noopener noreferrer">Free &amp; Open Source</a></small>
         </div>
       </div>
     </ProjectPage>

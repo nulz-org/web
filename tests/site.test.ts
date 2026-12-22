@@ -3,25 +3,59 @@ import { existsSync } from 'node:fs'
 import test from 'node:test'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { home, projects, resolveProject } from '../src/projects'
+import Home from '../src/pages/Home'
+import { home, projects, resolveProject, site } from '../src/projects'
 import { downloads, checksums, version } from '../src/projects/studio/product'
 import { edits, flashSize, flashState, phases } from '../src/projects/studio/flash'
 import { cell, cols, correlate, interpolate, last, loads, log, sample, speeds, stock, wrap } from '../src/projects/studio/replay'
 
-test('the root points to a registered project and slugs are unique', () => {
-  assert.ok(resolveProject(home))
+function assertLinkTargets(html: string) {
+  for (const [tag, href] of html.matchAll(/<a\b[^>]*\bhref="([^"]+)"[^>]*>/g)) {
+    const isExternal = href.startsWith('http://') || href.startsWith('https://')
+    const isDownload = /\.(zip|exe)$/i.test(href)
+    if (isExternal && !isDownload) {
+      assert.match(tag, /target="_blank"/, href)
+      assert.match(tag, /rel="noopener noreferrer"/, href)
+    } else {
+      assert.doesNotMatch(tag, /target="_blank"/, href)
+    }
+  }
+}
+
+test('the root renders the project router and slugs are unique', () => {
+  assert.equal(home, '/')
+  assert.ok(existsSync('public' + site.icon))
+  assert.ok(existsSync('public' + site.logo))
+  assert.deepEqual(projects.map(p => p.slug), ['studio', 'vq', 'kb', '08it'])
   assert.equal(resolveProject('/missing/project/'), undefined)
   assert.equal(new Set(projects.map(p => p.slug)).size, projects.length)
+  const html = renderToString(createElement(Home))
+  assert.equal(html.match(/<h1[ >]/g)?.length, 1)
+  assert.doesNotMatch(html, />Soon<|>Live</)
+  assertLinkTargets(html)
+  for (const project of projects) {
+    assert.ok(html.includes(`href="/${project.slug}/"`), project.slug)
+    assert.ok(html.includes(`src="${project.logo}"`), project.logo)
+  }
 })
 
 for (const project of projects) {
   test(`${project.slug} renders without browser globals and has valid internal links`, async () => {
     assert.match(project.slug, /^[a-z0-9-]+$/)
     assert.equal(resolveProject('/' + project.slug), project)
+    assert.equal(resolveProject(`/${project.slug}/`), project)
     assert.ok(existsSync('public' + project.icon))
+    assert.ok(existsSync('public' + project.logo))
     const { default: Page } = await project.load()
     const html = renderToString(createElement(Page))
     assert.equal(html.match(/<h1[ >]/g)?.length, 1)
+    assert.ok(html.includes('href="/"'))
+    assert.ok(html.includes(project.repository), project.repository)
+    assert.doesNotMatch(html, /Coming soon|placeholder/i)
+    assertLinkTargets(html)
+    for (const target of projects) {
+      assert.ok(html.includes(`href="/${target.slug}/"`), target.slug)
+    }
     const ids = Array.from(html.matchAll(/ id="([^"]+)"/g), match => match[1])
     assert.equal(new Set(ids).size, ids.length)
     for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) {
@@ -158,7 +192,7 @@ test('the spark advance display tracks the active cells and changes only after R
 test('the hero includes the release on the download button and the CAN demo starts inactive', async () => {
   const { default: Studio } = await import('../src/projects/studio/Studio')
   const html = renderToString(createElement(Studio))
-  const hero = html.slice(0, html.indexOf('id="workspace"'))
+  const hero = html.slice(html.indexOf('class="hero"'), html.indexOf('id="workspace"'))
   assert.ok(hero.slice(hero.indexOf('<summary>'), hero.indexOf('</summary>')).includes(version))
   assert.doesNotMatch(hero, /SHA256SUMS|>Demo<|class="release"/)
   assert.match(html, /Control via CAN/)

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode, type RefObject } from 'react'
-import { projects, type Project } from '../projects'
+import { home, organization, type Project } from '../projects'
 import { Icon } from '../components/Icon'
+import { ProjectMenu } from '../components/ProjectMenu'
 
 export interface Chapter {
   id: string
@@ -41,9 +42,9 @@ export function ProjectPage({ project, brand, backdrop, children, preview, credi
       <i className="scroll-progress" aria-hidden="true" />
       <a href="#top" className="brand" aria-label={project.name}>{brand ?? project.name}</a>
       <nav aria-label="Main">
-        {projects.filter(p => p !== project).map(p => <a key={p.slug} href={`/${p.slug}/`}>{p.name}</a>)}
-        <a href={project.docs}>Docs <Icon name="external" size={13} /></a>
-        <a href={project.repository} aria-label="GitHub"><Icon name="github" size={20} /></a>
+        <ProjectMenu current={project.slug} />
+        {project.docs && <a href={project.docs} target="_blank" rel="noopener noreferrer">Docs <Icon name="external" size={13} /></a>}
+        <a href={project.repository ?? organization} target="_blank" rel="noopener noreferrer" aria-label="GitHub"><Icon name="github" size={20} /></a>
       </nav>
     </header>
     <nav className="index" aria-label="Features" data-visible={!!active}>
@@ -67,9 +68,9 @@ export function ProjectPage({ project, brand, backdrop, children, preview, credi
           </section>)}
       </main>
       <footer>
-        <a href="https://github.com/nulz-org">nulz</a>
+        <a href={home}>nulz</a>
         {credit && <p className="credit">{credit}</p>}
-        <a href={project.license}>License</a>
+        {project.license && <a href={project.license} target="_blank" rel="noopener noreferrer">License</a>}
         <a href="#top">Back to top</a>
       </footer>
     </div>
