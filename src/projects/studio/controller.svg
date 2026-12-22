@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 352" fill="none">
+  <defs>
+    <linearGradient id="shell" x2=".6" y2="1">
+      <stop stop-color="#778496"/><stop offset=".04" stop-color="#505c6c"/><stop offset=".48" stop-color="#354052"/><stop offset=".86" stop-color="#232c39"/><stop offset="1" stop-color="#414d60"/>
+    </linearGradient>
+    <linearGradient id="lip" x2="0" y2="1">
+      <stop stop-color="#adb9c9"/><stop offset=".1" stop-color="#647184"/><stop offset=".5" stop-color="#465264"/><stop offset=".98" stop-color="#222c3a"/><stop offset="1" stop-color="#0a0f16"/>
+    </linearGradient>
+    <linearGradient id="pin" x2="0" y2="1">
+      <stop stop-color="#566479"/><stop offset=".18" stop-color="#272e3b"/><stop offset=".32" stop-color="#111722"/><stop offset=".86" stop-color="#151b25"/><stop offset="1" stop-color="#05070a"/>
+    </linearGradient>
+    <linearGradient id="rib" x2="0" y2="1">
+      <stop stop-color="#8390a2"/><stop offset=".25" stop-color="#515e70"/><stop offset=".6" stop-color="#313b4a"/><stop offset=".85" stop-color="#202834"/><stop offset="1" stop-color="#121822"/>
+    </linearGradient>
+    <pattern id="stripes" width="3" height="5" patternUnits="userSpaceOnUse"><rect width="3" height="5" fill="url(#pin)"/></pattern>
+    <pattern id="fins" width="280" height="8" patternUnits="userSpaceOnUse"><rect width="280" height="7" rx="3" fill="url(#rib)"/></pattern>
+    <g id="plug">
+      <rect x="1" y="1" width="66" height="65" rx="5" stroke="#525d6e" fill="url(#pin)"/>
+      <rect x="5" y="6" width="51" height="55" rx="2" fill="url(#stripes)"/>
+      <rect x="21" y="1" width="30" height="65" rx="2" fill="url(#pin)" stroke="#394453"/>
+      <rect x="17" y="19" width="21" height="30" rx="2" fill="url(#pin)" stroke="#525b6a"/>
+      <path d="M22 25h10m-10 5h10m-10 5h10m-10 5h10" stroke="#4b5869"/>
+    </g>
+    <g id="lug">
+      <path d="M0 39 6 9Q8 2 16 2H44Q52 2 54 9L60 39ZM30 10a8 8 0 1 0 .01 0Z" fill="url(#shell)" fill-rule="evenodd" stroke="#697688"/>
+      <circle cx="30" cy="18" r="9" stroke="url(#pin)" stroke-width="3"/>
+    </g>
+    <g id="bolt">
+      <circle r="9" fill="#121720" stroke="#616d7e"/>
+      <path d="M-7 0-3.5-6H3.5L7 0 3.5 6H-3.5Z" fill="url(#lip)" stroke="#929dad"/>
+      <path d="M-3 0H3M0-3V3" stroke="#111724" stroke-width="2" transform="rotate(37)"/>
+    </g>
+  </defs>
+  <use href="#lug" x="86"/><use href="#lug" x="260"/>
+  <g transform="translate(0 352) scale(1 -1)"><use href="#lug" x="86"/><use href="#lug" x="260"/></g>
+  <use href="#plug" y="65"/><use href="#plug" y="142"/><use href="#plug" y="219"/>
+  <rect x="46" y="31" width="309" height="291" rx="15" fill="#101622" stroke="#444e5c" stroke-width="2"/>
+  <rect x="48" y="29" width="306" height="287" rx="13" fill="url(#shell)" stroke="url(#lip)" stroke-width="2"/>
+  <rect x="56" y="37" width="290" height="271" rx="10" stroke="#161b24" stroke-width="2"/>
+  <rect x="60" y="41" width="282" height="263" rx="8" fill="url(#shell)" stroke="url(#lip)"/>
+  <rect x="83" y="39" width="236" height="28" rx="5" fill="url(#fins)"/>
+  <rect x="83" y="280" width="236" height="24" rx="5" fill="url(#fins)"/>
+  <rect x="73" y="71" width="256" height="204" rx="7" fill="url(#pin)" stroke="url(#lip)" stroke-width="3"/>
+  <rect x="76" y="74" width="250" height="198" rx="5" fill="#0d1119" stroke="#090b11"/>
+  <use href="#bolt" x="69" y="51"/><use href="#bolt" x="332" y="51"/>
+  <use href="#bolt" x="69" y="294"/><use href="#bolt" x="332" y="294"/>
+</svg>

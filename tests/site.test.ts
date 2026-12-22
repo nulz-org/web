@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import test from 'node:test'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { home, projects, resolveProject } from '../src/projects'
+import { downloads, checksums, version } from '../src/projects/studio/product'
+import { edits, flashSize, flashState, phases } from '../src/projects/studio/flash'
+import { cell, cols, correlate, interpolate, last, loads, log, sample, speeds, stock, wrap } from '../src/projects/studio/replay'
+
+test('the root points to a registered project and slugs are unique', () => {
+  assert.ok(resolveProject(home))
+  assert.equal(resolveProject('/missing/project/'), undefined)
+  assert.equal(new Set(projects.map(p => p.slug)).size, projects.length)
+})
+
+for (const project of projects) {
+  test(`${project.slug} renders without browser globals and has valid internal links`, async () => {
+    assert.match(project.slug, /^[a-z0-9-]+$/)
+    assert.equal(resolveProject('/' + project.slug), project)
+    assert.ok(existsSync('public' + project.icon))
+    const { default: Page } = await project.load()
+    const html = renderToString(createElement(Page))
+    assert.equal(html.match(/<h1[ >]/g)?.length, 1)
+    const ids = Array.from(html.matchAll(/ id="([^"]+)"/g), match => match[1])
+    assert.equal(new Set(ids).size, ids.length)
+    for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) {
+      assert.ok(ids.includes(target), target)
+    }
+  })
+}
+
+test('the release and checksums refer to the same tag', () => {
+  assert.equal(downloads.length, 2)
+  for (const { url, file } of downloads) {
+    assert.ok(url.startsWith(checksums.slice(0, checksums.lastIndexOf('/') + 1)))
+    assert.ok(url.includes(`/v${version}/nulz-v${version}-`))
+    assert.ok(url.endsWith(file))
+  }
+})
+
+test('the highlighted map cell follows both channels across the whole recording', () => {
+  for (let i = 0; i <= last; i++) {
+    const { rpm, load } = sample(i)
+    const index = cell(i)
+    const row = Math.floor(index / speeds.length)
+    const col = index % speeds.length
+    assert.ok(Math.abs(speeds[col] - rpm) <= 250)
+    assert.ok(Math.abs(loads[row] - load) <= 5)
+  }
+  assert.equal(cell(0), cell(last))
+  assert.ok(new Set(log.map(s => s.cell)).size > 20)
+})
+
+test('a live window spanning the loop boundary counts each sample once', () => {
+  const cells = correlate(-150, 30)
+  const frames = [...log.slice(-150), ...log.slice(0, 31)]
+  assert.equal(cells.reduce((count, s) => count + s.hits, 0), frames.length)
+  cells.forEach((stats, index) => {
+    const matches = frames.filter(s => s.cell === index)
+    assert.equal(stats.hits, matches.length)
+    if (matches.length === 0) {
+      assert.equal(stats.mean, null)
+      return
+    }
+    assert.equal(log[stats.first], matches[0])
+    assert.equal(stats.min, Math.min(...matches.map(s => s.lambda)))
+    assert.equal(stats.max, Math.max(...matches.map(s => s.lambda)))
+    assert.equal(stats.mean, matches.reduce((a, s) => a + s.lambda, 0) / matches.length)
+  })
+})
+
+test('replay wraps the trace and keeps the reduced playback rate', async () => {
+  const { playbackRate } = await import('../src/projects/studio/Session')
+  assert.equal(playbackRate, .75)
+  assert.equal(wrap(last + 1), 0)
+  assert.equal(wrap(last + 4), 3)
+  assert.equal(wrap(-1), last)
+})
+
+test('the surface and the editor share values and interpolate between breakpoints', () => {
+  stock.forEach((value, i) => assert.equal(interpolate(stock, i % cols, Math.floor(i / cols)), value))
+  const edited = stock.with(0, stock[0] + 4)
+  assert.equal(interpolate(edited, .5, .5), interpolate(stock, .5, .5) + 1)
+  assert.equal(interpolate(edited, 1, 1), stock[cols + 1])
+})
+
+test('the throttle filter includes the threshold and returns only matching samples', () => {
+  for (const threshold of [0, 60, 80, 100]) {
+    const stats = correlate(0, last, threshold)
+    const expected = log.filter(s => s.throttle >= threshold)
+    assert.equal(stats.reduce((sum, s) => sum + s.hits, 0), expected.length)
+    for (const [index, s] of stats.entries()) {
+      assert.equal(s.first, log.findIndex(e => e.cell === index && e.throttle >= threshold))
+    }
+  }
+})
+
+test('Studio shows the workbench before the feature demos and keeps playback in the app', async () => {
+  const { default: Studio } = await import('../src/projects/studio/Studio')
+  const html = renderToString(createElement(Studio))
+  const order = ['workspace', 'flashing', 'live', 'layouts', 'assistant', 'adapters', 'overview', 'start']
+  const offsets = order.map(id => html.indexOf('id="' + id + '"'))
+  assert.ok(offsets.every((position, i) => position > (offsets[i - 1] ?? -1)))
+  assert.doesNotMatch(html.slice(0, offsets[0]), /class="playback"|class="stream"/)
+  assert.match(html.slice(offsets[0], offsets[1]), /class="playback"/)
+})
+
+test('the simulated flash backs up after confirmation and verifies after all writes', () => {
+  assert.equal(new Set(edits).size, edits.length)
+  assert.ok(edits.every(i => i >= 0 && i < flashSize))
+  assert.deepEqual(phases.map(([, label]) => label),
+    ['Identify ECU', 'Preflight', 'Confirmation', 'Read ROM', 'Write ROM', 'Verify ECU', 'Verified'])
+  let previous = flashState(0)
+  for (let tick = 0; tick <= phases[6][0]; tick++) {
+    const state = flashState(tick)
+    assert.ok(state.progress >= 0 && state.progress <= 1)
+    assert.ok(state.written >= previous.written && state.written <= edits.length)
+    assert.ok(state.verified >= previous.verified && state.verified <= flashSize)
+    if (state.stage < 4) assert.equal(state.written, 0)
+    if (state.stage < 5) assert.equal(state.verified, 0)
+    if (state.stage >= 5) assert.equal(state.written, edits.length)
+    previous = state
+  }
+  assert.equal(previous.verified, flashSize)
+})
+
+test('the assistant can trace the throttle lift to the visited map cells', () => {
+  const start = log.findIndex(s => s.time === 6.5)
+  const end = log.findIndex(s => s.time === 6.8)
+  const visited = correlate(start, end).filter(s => s.hits > 0)
+  assert.equal(visited.length, 8)
+  assert.equal(visited.reduce((sum, s) => sum + s.hits, 0), 10)
+  assert.ok(log[start].throttle > log[end].throttle && log[start].load > log[end].load)
+})
+
+test('all adapter types are selectable and their models are visible', async () => {
+  const { Adapters } = await import('../src/projects/studio/Overview')
+  const html = renderToString(createElement(Adapters))
+  for (const name of ['CANable', 'PCAN-USB', 'Scanmatik', 'OpenPort', 'J2534', 'Mongoose', 'Kvaser', 'SocketCAN', 'SLCAN', 'K-Line']) {
+    assert.ok(html.includes(name), name)
+  }
+  assert.doesNotMatch(html, /Windows|macOS|Linux/)
+  assert.equal(html.match(/<button[^>]+aria-pressed="true"/g)?.length, 1)
+  assert.equal(html.match(/<button[^>]+aria-pressed="false"/g)?.length, 5)
+})
+
+test('the spark advance display tracks the active cells and changes only after RAM sync', async () => {
+  const { timingMap, revision, run, region, syncTick } = await import('../src/projects/studio/timing')
+  assert.equal(region.length, 6)
+  timingMap.forEach((v, i) => assert.equal(revision[i], v + (region.includes(i) ? 2 : 0)))
+  run.forEach(({ x, y, angle }, t) => {
+    const original = interpolate(timingMap, x, y)
+    assert.ok(Math.abs(angle - original - (t >= syncTick ? 2 : 0)) < 1e-9)
+  })
+})
+
+test('the hero includes the release on the download button and the CAN demo starts inactive', async () => {
+  const { default: Studio } = await import('../src/projects/studio/Studio')
+  const html = renderToString(createElement(Studio))
+  const hero = html.slice(0, html.indexOf('id="workspace"'))
+  assert.ok(hero.slice(hero.indexOf('<summary>'), hero.indexOf('</summary>')).includes(version))
+  assert.doesNotMatch(hero, /SHA256SUMS|>Demo<|class="release"/)
+  assert.match(html, /Control via CAN/)
+  assert.doesNotMatch(html, /data-on="true"|macOS &amp; Windows|<animateMotion/)
+})
+
+test('flashing and live tuning share the controller and the timing gauge belongs to Studio', async () => {
+  const { Flash, LiveTune } = await import('../src/projects/studio/ECU')
+  const flash = renderToString(createElement(Flash))
+  const live = renderToString(createElement(LiveTune))
+  for (const html of [flash, live]) {
+    assert.equal(html.match(/class="controller-face"/g)?.length, 1)
+    assert.match(html, /Engine ECU/)
+  }
+  assert.ok(flash.indexOf('class="controller-face"') > flash.indexOf('class="link-bus"'))
+  const [controller, dashboard] = live.split('class="link-bus"')
+  assert.match(dashboard, /Spark advance/)
+  assert.match(dashboard, /Ignition timing/)
+  assert.match(controller, /class="ram-cells"/)
+  assert.doesNotMatch(controller, /Spark advance/)
+})
