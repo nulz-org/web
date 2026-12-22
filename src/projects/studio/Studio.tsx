@@ -95,7 +95,8 @@ export default function Studio() {
     <ProjectPage rootRef={rootRef} reelRef={reelRef} project={studio}
       backdrop={<SignalField />}
       brand={<img src="/studio-wordmark.png" alt={studio.name} width="1280" height="640" fetchPriority="high" decoding="async" />}
-      chapters={chapters} preview={<Workspace />}>
+      chapters={chapters} preview={<Workspace />}
+      credit={<>Page design inspired by awesome <a href="https://stencil.so/tern">Tern <Icon name="external" size={12} /></a></>}>
       <div className="headline">
         <h1 aria-label="ECU flashing, live tuning and log analysis in one workspace">
           <Benefits />

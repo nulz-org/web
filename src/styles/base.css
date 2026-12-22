@@ -55,7 +55,7 @@ a:hover, button:enabled:hover { color: white }
 .brand svg { color: #4569ff; margin-right: 7px }
 .brand span { color: #5274ff; margin-left: 5px }
 .masthead nav { gap: clamp(22px, 2.6vw, 44px); color: #c4cce0; font-size: 14px }
-.masthead nav a, footer a { gap: 5px; min-height: 42px; display: inline-flex; align-items: center }
+.masthead nav a, footer > a { gap: 5px; min-height: 42px; display: inline-flex; align-items: center }
 .masthead nav a:last-child { color: var(--ink) }
 .kicker { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .15em; color: #93acff; gap: 11px }
 h1, h2 { font-weight: 560; letter-spacing: -.065em; line-height: .99; text-wrap: balance }
@@ -66,8 +66,14 @@ h2 { font-size: clamp(42px, 4.3vw, 72px); margin-top: 18px; line-height: 1.08 }
 .chapter { padding: clamp(68px, 9vw, 154px) 0; border-top: 1px solid var(--rule) }
 .intro { display: grid; grid-template-columns: 1.12fr 1fr; gap: 5%; align-items: end; margin-bottom: 46px }
 .intro .description { font-size: clamp(16px, 1.16vw, 19px); max-width: 54ch }
-footer { padding: 23px 0; gap: 26px; color: var(--dim); font-size: 14px; border-top: 1px solid var(--rule) }
-footer a:first-child { margin-right: auto; font-size: 25px; letter-spacing: -.055em; font-weight: 800; color: white }
+footer { position: relative; padding: 23px 0; gap: 8px 26px; flex-wrap: wrap; color: var(--dim); font-size: 14px; border-top: 1px solid var(--rule) }
+footer > a:first-child { margin-right: auto; font-size: 25px; letter-spacing: -.055em; font-weight: 800; color: white }
+footer .credit { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; text-shadow: 0 1px 4px black }
+footer .credit a {
+  display: inline-flex; align-items: center; gap: 3px; color: #b8d1ff;
+  text-decoration: underline; text-decoration-color: #a5c5ff66; text-underline-offset: 4px;
+}
+footer .credit a:hover { color: white; text-decoration-color: currentColor }
 @media (prefers-reduced-motion: no-preference) {
   @keyframes arrive { from { opacity: 0; transform: translateY(12px) } }
   .hero { animation: arrive .65s ease-out }

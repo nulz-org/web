@@ -16,12 +16,13 @@ interface Props {
   backdrop?: ReactNode
   children: ReactNode
   preview?: ReactNode
+  credit?: ReactNode
   chapters: Chapter[]
   rootRef?: RefObject<HTMLDivElement | null>
   reelRef?: RefObject<HTMLDivElement | null>
 }
 
-export function ProjectPage({ project, brand, backdrop, children, preview, chapters, rootRef, reelRef }: Props) {
+export function ProjectPage({ project, brand, backdrop, children, preview, credit, chapters, rootRef, reelRef }: Props) {
   const [active, setActive] = useState('')
   useEffect(() => {
     const reel = reelRef?.current ?? null
@@ -67,6 +68,7 @@ export function ProjectPage({ project, brand, backdrop, children, preview, chapt
       </main>
       <footer>
         <a href="https://github.com/nulz-org">nulz</a>
+        {credit && <p className="credit">{credit}</p>}
         <a href={project.license}>License</a>
         <a href="#top">Back to top</a>
       </footer>
