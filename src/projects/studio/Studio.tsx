@@ -10,6 +10,7 @@ import { Session } from './Session'
 import { Workspace } from './Workbench'
 import { repository, studio } from './product'
 import { useScrollMotion } from './scroll'
+import styles from './Studio.module.css'
 
 const chapters: Chapter[] = [
   {
@@ -59,11 +60,11 @@ const chapters: Chapter[] = [
     label: 'Get Studio',
     title: <>Open Studio. <em>Try a sample drive.</em></>,
     description: 'Try demo mode without an adapter, then add your ECU plugin.',
-    demo: <div className="start">
-      <div className="install">
+    demo: <div className={styles.start}>
+      <div className={styles.install}>
         <Download />
       </div>
-      <div className="resources">
+      <div className={styles.resources}>
         <a href={`${repository}#quick-start`} target="_blank" rel="noopener noreferrer">Build from source <Icon name="external" size={13} /></a>
         <a href={`${repository}/blob/master/docs/plugins.md`} target="_blank" rel="noopener noreferrer">Plugin guide <Icon name="external" size={13} /></a>
         <a href={studio.license} target="_blank" rel="noopener noreferrer">License</a>
@@ -82,7 +83,7 @@ function Benefits() {
     observer.observe(ref.current!)
     return () => observer.disconnect()
   }, [])
-  return <span ref={ref} className="benefits" aria-hidden="true" data-running={running}>
+  return <span ref={ref} className={styles.benefits} aria-hidden="true" data-running={running}>
     {benefits.map(text => <b key={text}>{text}.</b>)}
   </span>
 }
@@ -97,13 +98,13 @@ export default function Studio() {
       brand={<img src={studio.logo} alt={studio.name} width="1166" height="146" fetchPriority="high" decoding="async" />}
       chapters={chapters} preview={<Workspace />}
       credit={<>Page design inspired by awesome <a href="https://stencil.so/tern" target="_blank" rel="noopener noreferrer">Tern <Icon name="external" size={12} /></a></>}>
-      <div className="headline">
+      <div className={styles.headline}>
         <h1 aria-label="ECU flashing, live tuning and log analysis in one workspace">
           <Benefits />
           <span>All in one</span><span>workspace.</span>
         </h1>
         <p>Free, extensible, universal tool for editing calibrations, flashing ECUs, and recording and exploring logs.</p>
-        <div className="install">
+        <div className={styles.install}>
           <Download />
         </div>
       </div>

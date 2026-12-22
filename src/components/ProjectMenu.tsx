@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { home, projects } from '../projects'
 import { Icon } from './Icon'
+import styles from './ProjectMenu.module.css'
 
 interface Props {
   current?: string | null
+  surface?: 'default' | 'studio'
 }
 
-export function ProjectMenu({ current }: Props) {
+export function ProjectMenu({ current, surface = 'default' }: Props) {
   const ref = useRef<HTMLDetailsElement>(null)
   const [open, setOpen] = useState(false)
 
@@ -34,9 +36,9 @@ export function ProjectMenu({ current }: Props) {
     }
   }, [open])
 
-  return <details ref={ref} className="project-menu" onToggle={e => setOpen(e.currentTarget.open)}>
+  return <details ref={ref} className={styles.menu} onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>Projects <Icon name="down" size={12} /></summary>
-    <div className="project-dropdown" role="region" aria-label="Projects">
+    <div className={styles.dropdown} data-surface={surface} role="region" aria-label="Projects">
       <a href={home} aria-current={current === undefined ? 'page' : undefined}>All</a>
       {projects.map(project =>
         <a key={project.slug} href={`/${project.slug}/`} aria-current={current === project.slug ? 'page' : undefined}>

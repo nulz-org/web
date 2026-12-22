@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { fetchLatestRelease, repository, type ReleaseInfo } from './product'
+import styles from './Download.module.css'
 
 export function Download() {
   const ref = useRef<HTMLDetailsElement>(null)
+  const packagesRef = useRef<HTMLDivElement>(null)
   const [release, setRelease] = useState<ReleaseInfo>()
   useEffect(() => {
     let active = true
@@ -33,8 +35,8 @@ export function Download() {
         document.addEventListener('pointerdown', outside)
         document.addEventListener('focusin', outside)
         document.addEventListener('keydown', escape)
-        const panel = menu.querySelector('.packages')!
-        if (panel.getBoundingClientRect().bottom > window.innerHeight - 16) {
+        const panel = packagesRef.current
+        if (panel && panel.getBoundingClientRect().bottom > window.innerHeight - 16) {
           panel.scrollIntoView({ block: 'nearest' })
         }
       } else {
@@ -49,12 +51,12 @@ export function Download() {
     }
   }, [])
 
-  return <details className="download" ref={ref}>
+  return <details className={styles.download} ref={ref}>
     <summary>
       <Icon name="download" size={18} /> Download Studio{release && <span>v{release.version}</span>}
       <Icon name="down" />
     </summary>
-    <div className="packages">
+    <div className={styles.packages} ref={packagesRef}>
       {release?.downloads.map(({ platform, arch, file, url }) =>
         <a key={platform} href={url}><strong>{platform}</strong>{arch}<span>{file}</span><Icon name="download" /></a>)}
       <div>

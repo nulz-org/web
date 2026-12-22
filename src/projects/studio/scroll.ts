@@ -12,8 +12,8 @@ export function useScrollMotion(
     if (!root || !reel) return
 
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
-    const scrim = root.querySelector<HTMLElement>('.landscape .scrim')
-    const progress = root.querySelector<HTMLElement>('.scroll-progress')
+    const scrim = root.querySelector<HTMLElement>('[data-scrim]')
+    const progress = root.querySelector<HTMLElement>('[data-scroll-progress]')
     const sections = [...reel.querySelectorAll<HTMLElement>('main > section')]
 
     let vh = reel.clientHeight || window.innerHeight || 1

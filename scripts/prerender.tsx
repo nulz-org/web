@@ -1,9 +1,7 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
-import type { ReactElement } from 'react'
-import { renderToStaticMarkup, renderToString } from 'react-dom/server'
-import Home from '../src/pages/Home'
-import { NotFound } from '../src/pages/NotFound'
-import { organization, projects, site } from '../src/projects'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
+import { resolve } from 'node:path'
+import { renderToStaticMarkup } from 'react-dom/server'
 import {
   absoluteUrl,
   homeSeo,
@@ -13,15 +11,50 @@ import {
   siteOrigin,
   type PageSeo,
 } from '../src/projects/seo'
+import type { Project } from '../src/projects'
+
+interface ManifestEntry {
+  file: string
+  src?: string
+  css?: string[]
+  imports?: string[]
+}
+
+const ssrModule = await import(pathToFileURL(resolve('.ssr/entry-server.js')).href) as {
+  organization: string
+  projects: Project[]
+  site: Parameters<typeof homeSeo>[0]
+  renderHome: () => string
+  renderNotFound: () => string
+  renderProject: (slug: string) => Promise<string>
+}
 
 const template = await readFile('dist/index.html', 'utf8')
+const manifest = JSON.parse(await readFile('dist/.vite/manifest.json', 'utf8')) as Record<string, ManifestEntry>
 const assets = await readdir('dist/assets')
 const fonts = assets.filter(file => file.endsWith('.woff2')).sort()
 
-function renderDocument(seo: PageSeo, page: ReactElement, chunkPrefix?: string) {
-  const chunk = chunkPrefix
-    ? assets.find(file => file.toLowerCase().startsWith(`${chunkPrefix}-`) && file.endsWith('.js'))
-    : undefined
+function collectEntryAssets(entryKey?: string) {
+  if (!entryKey || !manifest[entryKey]) return { js: undefined as string | undefined, css: [] as string[] }
+  const visited = new Set<string>()
+  const css = new Set<string>()
+  const visit = (key: string) => {
+    if (visited.has(key)) return
+    visited.add(key)
+    const entry = manifest[key]
+    if (!entry) return
+    for (const file of entry.css ?? []) css.add(`/${file}`)
+    for (const dep of entry.imports ?? []) visit(dep)
+  }
+  visit(entryKey)
+  return { js: `/${manifest[entryKey].file}`, css: [...css] }
+}
+
+const baseCss = new Set(Array.from(template.matchAll(/<link rel="stylesheet"[^>]*href="([^"]+)"/g), m => m[1]))
+
+function renderDocument(seo: PageSeo, bodyHtml: string, entryKey?: string) {
+  const { js, css } = collectEntryAssets(entryKey)
+  const extraCss = css.filter(href => !baseCss.has(href))
   const ogImageUrl = absoluteUrl(seo.ogImage)
   const head = renderToStaticMarkup(<>
     <title>{seo.title}</title>
@@ -31,7 +64,7 @@ function renderDocument(seo: PageSeo, page: ReactElement, chunkPrefix?: string) 
     {seo.robots && <meta name="robots" content={seo.robots} />}
     {seo.canonical && <link rel="canonical" href={seo.canonical} />}
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content={site.name} />
+    <meta property="og:site_name" content={ssrModule.site.name} />
     <meta property="og:locale" content="en_US" />
     <meta property="og:title" content={seo.title} />
     <meta property="og:description" content={seo.description} />
@@ -50,7 +83,8 @@ function renderDocument(seo: PageSeo, page: ReactElement, chunkPrefix?: string) 
     <link rel="icon" type="image/png" sizes="32x32" href={seo.favicon32} />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" sizes="180x180" href={seo.appleIcon} />
-    {chunk && <link rel="modulepreload" href={`/assets/${chunk}`} />}
+    {js && <link rel="modulepreload" href={js} />}
+    {extraCss.map(href => <link key={href} rel="stylesheet" href={href} />)}
     {fonts.map(font => <link key={font} rel="preload" as="font" type="font/woff2" href={`/assets/${font}`} crossOrigin="anonymous" />)}
   </>)
   const ldScript = seo.jsonLd
@@ -60,14 +94,14 @@ function renderDocument(seo: PageSeo, page: ReactElement, chunkPrefix?: string) 
     .replaceAll('#0d0f13', seo.themeColor)
     .replace(/<link rel="icon"[^>]*>\s*/, '')
     .replace('<title>nulz</title>', () => head + ldScript)
-    .replace('<div id="root"></div>', () => `<div id="root">${renderToString(page)}</div>`)
+    .replace('<div id="root"></div>', () => `<div id="root">${bodyHtml}</div>`)
 }
 
 function buildSitemap() {
   const lastmod = new Date().toISOString().slice(0, 10)
   const urls = [
     { loc: `${siteOrigin}/`, changefreq: 'weekly', priority: '1.0' },
-    ...projects.map(project => ({
+    ...ssrModule.projects.map(project => ({
       loc: absoluteUrl(`/${project.slug}/`),
       changefreq: project.slug === 'studio' ? 'weekly' : 'monthly',
       priority: project.slug === 'studio' ? '0.9' : '0.7',
@@ -81,14 +115,25 @@ function buildSitemap() {
 
 const robotsTxt = `User-agent: *\nAllow: /\n\nSitemap: ${siteOrigin}/sitemap.xml\n`
 
-for (const project of projects) {
-  const { default: Page } = await project.load()
-  const html = renderDocument(projectSeo(project, organization), <Page />, project.slug)
+const projectEntryKey = (slug: string) =>
+  Object.keys(manifest).find(key => key.toLowerCase() === `src/projects/${slug}/${slug}.tsx`)
+
+for (const project of ssrModule.projects) {
+  const html = renderDocument(
+    projectSeo(project, ssrModule.organization),
+    await ssrModule.renderProject(project.slug),
+    projectEntryKey(project.slug),
+  )
   await mkdir(`dist/${project.slug}`, { recursive: true })
   await writeFile(`dist/${project.slug}/index.html`, html)
 }
 
-await writeFile('dist/index.html', renderDocument(homeSeo(site, projects, organization), <Home />, 'home'))
-await writeFile('dist/404.html', renderDocument(notFoundSeo(site), <NotFound />))
+await writeFile(
+  'dist/index.html',
+  renderDocument(homeSeo(ssrModule.site, ssrModule.projects, ssrModule.organization), ssrModule.renderHome(), 'src/pages/Home.tsx'),
+)
+await writeFile('dist/404.html', renderDocument(notFoundSeo(ssrModule.site), ssrModule.renderNotFound()))
 await writeFile('dist/sitemap.xml', buildSitemap())
 await writeFile('dist/robots.txt', robotsTxt)
+await rm('dist/.vite', { recursive: true, force: true })
+await rm('.ssr', { recursive: true, force: true })

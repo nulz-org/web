@@ -1,0 +1,154 @@
+.headline {
+  text-align: center;
+  color: var(--color-ink-hero);
+  min-width: 0;
+}
+
+.headline:has(details[open]) {
+  position: relative;
+  z-index: var(--z-overlay);
+}
+
+.headline h1 {
+  font-size: min(9vw, 10.7svh, 128px);
+  font-weight: 500;
+  line-height: .98;
+  letter-spacing: -.054em;
+  text-wrap: balance;
+  margin: 0 0 clamp(22px, 3.5vh, 40px);
+}
+
+.headline h1 span {
+  display: block;
+}
+
+.headline h1 span:last-child {
+  padding-bottom: .07em;
+}
+
+.headline h1 .benefits {
+  display: grid;
+}
+
+.benefits b {
+  grid-area: 1 / 1;
+  font-weight: inherit;
+  white-space: nowrap;
+  opacity: 0;
+  background: var(--gradient-brand-text);
+  background-clip: text;
+  color: transparent;
+  padding-bottom: .18em;
+  margin-bottom: -.18em;
+}
+
+.benefits b:first-child {
+  opacity: 1;
+}
+
+.headline p {
+  max-width: 54ch;
+  margin: 0 auto;
+  font-size: clamp(16px, 1.3vw, 22px);
+  letter-spacing: -.019em;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+.install {
+  width: min(354px, 100%);
+  margin: clamp(28px, 4vh, 44px) auto 0;
+}
+
+.start {
+  text-align: center;
+}
+
+.resources {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-top: 50px;
+}
+
+.resources a {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-text-quiet);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes resolveLine {
+    from {
+      transform: translateY(21px);
+      opacity: 0;
+      filter: blur(9px);
+    }
+  }
+  @keyframes revealBenefit {
+    from {
+      clip-path: inset(0 100% -.2em 0);
+    }
+    to {
+      clip-path: inset(0 0 -.2em 0);
+    }
+  }
+  /* Wipe the old phrase just ahead of the next one, then reset offscreen. */
+  @keyframes cycle {
+    0%, 16.3% { mask-position: 50% 0 }
+    19.6% { mask-position: 0 0; animation-timing-function: step-end }
+    96.7% { mask-position: 100% 0 }
+    100% { mask-position: 50% 0 }
+  }
+  .benefits b {
+    opacity: 1;
+    mask-image: linear-gradient(90deg, transparent 31.25%, #000 34% 66%, transparent 68.75%);
+    mask-size: 320% 100%;
+    animation: cycle 21s infinite linear;
+  }
+  .benefits[data-running="false"] b {
+    animation-play-state: paused;
+  }
+  .benefits b:nth-child(2) { animation-delay: -16.8s }
+  .benefits b:nth-child(3) { animation-delay: -12.6s }
+  .benefits b:nth-child(4) { animation-delay: -8.4s }
+  .benefits b:nth-child(5) { animation-delay: -4.2s }
+  .headline h1 span,
+  .headline p,
+  .headline .install {
+    animation: resolveLine .83s var(--ease-resolve) backwards;
+  }
+  .headline h1 span:first-child { animation-name: revealBenefit; animation-delay: .06s }
+  .headline h1 span:nth-child(2) { animation-delay: .13s }
+  .headline h1 span:last-child { animation-delay: .2s }
+  .headline p { animation-delay: .27s }
+  .headline .install { animation-delay: .34s }
+}
+
+@media (max-width: 900px) {
+  .headline h1 {
+    font-size: min(11vw, 11.3svh);
+  }
+}
+
+@media (max-width: 660px) {
+  .headline h1 {
+    font-size: min(13vw, 10svh);
+    line-height: 1.02;
+  }
+  .headline p {
+    max-width: 31ch;
+    margin: auto;
+  }
+  .install {
+    max-width: 312px;
+  }
+  .resources {
+    gap: 14px;
+  }
+}

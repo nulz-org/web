@@ -5,9 +5,9 @@
   "engines": { "node": ">=22.13" },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && tsx scripts/prerender.tsx",
+    "build": "tsc --noEmit && vite build && vite build --ssr src/entry-server.tsx --outDir .ssr && tsx scripts/prerender.tsx",
     "preview": "vite preview",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --import ./tests/css-register.mjs --test tests/*.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

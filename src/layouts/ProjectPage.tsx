@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode, type RefObject } from 'react'
-import { home, organization, type Project } from '../projects'
 import { Icon } from '../components/Icon'
 import { ProjectMenu } from '../components/ProjectMenu'
+import { home, organization, type Project } from '../projects'
+import styles from './ProjectPage.module.css'
 
 export interface Chapter {
   id: string
@@ -36,40 +37,40 @@ export function ProjectPage({ project, brand, backdrop, children, preview, credi
     scope.querySelectorAll('main > section').forEach(section => observer.observe(section))
     return () => observer.disconnect()
   }, [reelRef])
-  return <div className={project.slug} ref={rootRef}>
+  return <div className={styles.root} data-theme={project.slug} ref={rootRef}>
     {backdrop}
-    <header className="masthead">
-      <i className="scroll-progress" aria-hidden="true" />
-      <a href="#top" className="brand" aria-label={project.name}>{brand ?? project.name}</a>
+    <header className={styles.masthead}>
+      <i className={styles.scrollProgress} data-scroll-progress aria-hidden="true" />
+      <a href="#top" className={styles.brand} aria-label={project.name}>{brand ?? project.name}</a>
       <nav aria-label="Main">
-        <ProjectMenu current={project.slug} />
+        <ProjectMenu current={project.slug} surface="studio" />
         {project.docs && <a href={project.docs} target="_blank" rel="noopener noreferrer">Docs <Icon name="external" size={13} /></a>}
         <a href={project.repository ?? organization} target="_blank" rel="noopener noreferrer" aria-label="GitHub"><Icon name="github" size={20} /></a>
       </nav>
     </header>
-    <nav className="index" aria-label="Features" data-visible={!!active}>
+    <nav className={styles.index} aria-label="Features" data-visible={!!active}>
       {chapters.map(({ id, label }, i) =>
         <a key={id} href={`#${id}`} aria-current={active === id ? 'location' : undefined}>
           <span>{label}</span>{String(i + 1).padStart(2, '0')}
         </a>)}
     </nav>
-    <div className="reel" tabIndex={-1} ref={reelRef}>
+    <div className={styles.reel} tabIndex={-1} ref={reelRef}>
       <main id="top">
-        <section className="hero">{children}</section>
-        {preview && <section id="workspace" aria-label={`${project.name} preview`}>{preview}</section>}
+        <section className={styles.hero} data-section="hero">{children}</section>
+        {preview && <section id="workspace" className={styles.workspace} aria-label={`${project.name} preview`}>{preview}</section>}
         {chapters.map(({ id, label, title, description, demo }, i) =>
-          <section key={id} id={id} className="chapter" aria-labelledby={`${id}-heading`}>
-            <div className="intro">
-              <div className="kicker"><b>{String(i + 1).padStart(2, '0')}</b>{label}</div>
+          <section key={id} id={id} className={styles.chapter} data-chapter={id} aria-labelledby={`${id}-heading`}>
+            <div className={styles.intro}>
+              <div className={styles.kicker}><b>{String(i + 1).padStart(2, '0')}</b>{label}</div>
               <h2 id={`${id}-heading`}>{title}</h2>
-              <p className="description">{description}</p>
+              <p className={styles.description}>{description}</p>
             </div>
             {demo}
           </section>)}
       </main>
-      <footer>
+      <footer className={styles.footer}>
         <a href={home}>nulz</a>
-        {credit && <p className="credit">{credit}</p>}
+        {credit && <p className={styles.credit}>{credit}</p>}
         {project.license && <a href={project.license} target="_blank" rel="noopener noreferrer">License</a>}
         <a href="#top">Back to top</a>
       </footer>
