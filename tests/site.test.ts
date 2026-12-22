@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import Home from '../src/pages/Home'
-import { home, projects, resolveProject, site } from '../src/projects'
+import { home, organization, projects, resolveProject, site } from '../src/projects'
+import { absoluteUrl, homeSeo, notFoundSeo, projectSeo, serializeJsonLd, siteOrigin } from '../src/projects/seo'
 import { parseRelease, repository } from '../src/projects/studio/product'
 import { edits, flashSize, flashState, phases } from '../src/projects/studio/flash'
 import { cell, cols, correlate, interpolate, last, loads, log, sample, speeds, stock, wrap } from '../src/projects/studio/replay'
@@ -232,4 +233,84 @@ test('flashing and live tuning share the controller and the timing gauge belongs
   assert.match(dashboard, /Ignition timing/)
   assert.match(controller, /class="ram-cells"/)
   assert.doesNotMatch(controller, /Spark advance/)
+})
+
+test('SEO assets, manifest, CNAME, and structured data definitions are complete', () => {
+  for (const file of [
+    'public/CNAME',
+    'public/favicon.ico',
+    'public/site.webmanifest',
+    'public/icons/icon-192.png',
+    'public/icons/icon-512.png',
+    `public${site.favicon32}`,
+    `public${site.appleIcon}`,
+    `public${site.ogImage}`,
+  ]) {
+    assert.ok(existsSync(file), file)
+  }
+  assert.equal(readFileSync('public/CNAME', 'utf8').trim(), new URL(siteOrigin).host)
+
+  const homeMeta = homeSeo(site, projects, organization)
+  assert.equal(homeMeta.canonical, `${siteOrigin}/`)
+  const homeGraph = (homeMeta.jsonLd?.['@graph'] ?? []) as Array<Record<string, unknown>>
+  assert.deepEqual(homeGraph.map(n => n['@type']), ['Organization', 'WebSite', 'CollectionPage'])
+
+  for (const project of projects) {
+    for (const file of [`public${project.favicon32}`, `public${project.appleIcon}`, `public${project.ogImage}`]) {
+      assert.ok(existsSync(file), file)
+    }
+    const meta = projectSeo(project, organization)
+    assert.equal(meta.canonical, absoluteUrl(`/${project.slug}/`))
+    const graph = (meta.jsonLd?.['@graph'] ?? []) as Array<Record<string, unknown>>
+    const expectedType = project.slug === 'studio' ? 'SoftwareApplication' : 'SoftwareSourceCode'
+    assert.deepEqual(graph.map(n => n['@type']), ['Organization', expectedType, 'BreadcrumbList'])
+  }
+
+  const missing = notFoundSeo(site)
+  assert.equal(missing.canonical, undefined)
+  assert.equal(missing.robots, 'noindex, follow')
+  assert.doesNotMatch(serializeJsonLd({ x: '</script>' }), /<\/script>/)
+})
+
+test('prerendered output contains full SEO metadata, JSON-LD, sitemap, robots, and 404', () => {
+  if (!existsSync('dist/index.html')) return
+  const routes = [
+    { file: 'dist/index.html', url: `${siteOrigin}/`, ogImage: absoluteUrl(site.ogImage), type: 'WebSite' },
+    ...projects.map(project => ({
+      file: `dist/${project.slug}/index.html`,
+      url: absoluteUrl(`/${project.slug}/`),
+      ogImage: absoluteUrl(project.ogImage),
+      type: project.slug === 'studio' ? 'SoftwareApplication' : 'SoftwareSourceCode',
+    })),
+  ]
+
+  for (const route of routes) {
+    const html = readFileSync(route.file, 'utf8')
+    assert.equal(html.match(/<title>/g)?.length, 1, route.file)
+    assert.equal(html.match(/<meta name="description"/g)?.length, 1, route.file)
+    assert.equal(html.match(/<link rel="canonical"/g)?.length, 1, route.file)
+    assert.ok(html.includes(`<link rel="canonical" href="${route.url}"`), route.file)
+    assert.ok(html.includes(`<meta property="og:url" content="${route.url}"`), route.file)
+    assert.ok(html.includes(`<meta property="og:image" content="${route.ogImage}"`), route.file)
+    assert.ok(html.includes('<meta name="twitter:card" content="summary_large_image"'), route.file)
+    assert.ok(html.includes('<link rel="manifest" href="/site.webmanifest"'), route.file)
+    assert.ok(html.includes('<link rel="apple-touch-icon"'), route.file)
+    const ldMatch = html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)
+    assert.ok(ldMatch, route.file)
+    const ld = JSON.parse(ldMatch[1]) as { '@context': string; '@graph': Array<{ '@type': string }> }
+    assert.equal(ld['@context'], 'https://schema.org')
+    assert.ok(ld['@graph'].some(node => node['@type'] === route.type), route.file)
+  }
+
+  const notFoundHtml = readFileSync('dist/404.html', 'utf8')
+  assert.ok(notFoundHtml.includes('<meta name="robots" content="noindex, follow"'))
+  assert.doesNotMatch(notFoundHtml, /<link rel="canonical"/)
+  assert.ok(notFoundHtml.includes('Page not found'))
+
+  const sitemap = readFileSync('dist/sitemap.xml', 'utf8')
+  for (const route of routes) assert.ok(sitemap.includes(`<loc>${route.url}</loc>`), route.url)
+  assert.doesNotMatch(sitemap, /404/)
+
+  const robots = readFileSync('dist/robots.txt', 'utf8')
+  assert.ok(robots.includes(`Sitemap: ${siteOrigin}/sitemap.xml`))
 })

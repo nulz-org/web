@@ -45,7 +45,7 @@ async function start() {
 
   document.title = 'Page not found · nulz'
   setIcon(site.icon)
-  createRoot(root).render(<NotFound />)
+  render(<NotFound />)
 }
 
 void start()

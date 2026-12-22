@@ -3,7 +3,7 @@ import { home, projects } from '../projects'
 import { Icon } from './Icon'
 
 interface Props {
-  current?: string
+  current?: string | null
 }
 
 export function ProjectMenu({ current }: Props) {
@@ -37,7 +37,7 @@ export function ProjectMenu({ current }: Props) {
   return <details ref={ref} className="project-menu" onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>Projects <Icon name="down" size={12} /></summary>
     <div className="project-dropdown" role="region" aria-label="Projects">
-      <a href={home} aria-current={!current ? 'page' : undefined}>All</a>
+      <a href={home} aria-current={current === undefined ? 'page' : undefined}>All</a>
       {projects.map(project =>
         <a key={project.slug} href={`/${project.slug}/`} aria-current={current === project.slug ? 'page' : undefined}>
           {project.slug}

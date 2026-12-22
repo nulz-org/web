@@ -9,7 +9,7 @@ export function NotFound() {
         <img src={site.logo} alt={site.name} width="684" height="141" />
       </a>
       <nav aria-label="Main">
-        <ProjectMenu />
+        <ProjectMenu current={null} />
         <a href={organization} target="_blank" rel="noopener noreferrer" aria-label="GitHub"><Icon name="github" size={19} /></a>
       </nav>
     </header>
