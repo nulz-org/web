@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { ProjectPage, type Chapter } from '../../layouts/ProjectPage'
 import { Assistant, LayoutDemo } from './Scenes'
@@ -8,6 +9,7 @@ import { SignalField } from './SignalField'
 import { Session } from './Session'
 import { Workspace } from './Workbench'
 import { repository, studio } from './product'
+import { useScrollMotion } from './scroll'
 
 const chapters: Chapter[] = [
   {
@@ -70,16 +72,33 @@ const chapters: Chapter[] = [
   },
 ]
 
+const benefits = ['ECU flashing', 'Live tuning', 'Log analysis', 'ROM editing', 'AI assistance']
+
+function Benefits() {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [running, setRunning] = useState(true)
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setRunning(entry.isIntersecting))
+    observer.observe(ref.current!)
+    return () => observer.disconnect()
+  }, [])
+  return <span ref={ref} className="benefits" aria-hidden="true" data-running={running}>
+    {benefits.map(text => <b key={text}>{text}.</b>)}
+  </span>
+}
+
 export default function Studio() {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const reelRef = useRef<HTMLDivElement>(null)
+  useScrollMotion(rootRef, reelRef)
   return <Session>
-    <ProjectPage project={studio} brand={<img src="/studio-wordmark.png" alt={studio.name} width="1280" height="640" />}
+    <ProjectPage rootRef={rootRef} reelRef={reelRef} project={studio}
+      backdrop={<SignalField />}
+      brand={<img src="/studio-wordmark.png" alt={studio.name} width="1280" height="640" fetchPriority="high" decoding="async" />}
       chapters={chapters} preview={<Workspace />}>
-      <SignalField />
       <div className="headline">
         <h1 aria-label="ECU flashing, live tuning and log analysis in one workspace">
-          <span className="benefits" aria-hidden="true">
-            {['ECU flashing','Live tuning','Log analysis','ROM editing','AI assistance'].map(text => <b key={text}>{text}.</b>)}
-          </span>
+          <Benefits />
           <span>All in one</span><span>workspace.</span>
         </h1>
         <p>Record a pull, find the cells you hit and tune them live.</p>

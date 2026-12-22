@@ -4,6 +4,10 @@ import { edits, flashSize, flashState, phases } from './flash'
 import { MapGrid } from './Instruments'
 import { region, revision, run, syncTick, timingMap, traceStart } from './timing'
 
+const editIndex = new Map(edits.map((cell, i) => [cell, i]))
+const emptyCells: number[] = []
+const partialRegion = region.slice(0, 2)
+
 function Controller({ label, status, children }: { label: string; status: string; children: ReactNode }) {
   return <div className="controller">
     <div className="controller-face">
@@ -36,7 +40,7 @@ export function Flash() {
               <div key={at}><time>{(at / 10).toFixed(1)}s</time>{message}</div>)}
           </div>
           <div className="meter-label">{label}<span>{stage === 4 ? written + ' / 12 blocks' : stage === 5 ? verified + ' / 64 blocks' : Math.round(progress * 100) + '%'}</span></div>
-          <div className="meter"><i style={{width: progress * 100 + '%'}} /></div>
+          <div className="meter"><i style={{transform: 'scaleX(' + progress + ')'}} /></div>
           {confirm && <div className="confirmation">
             <b>Confirm Write ROM</b><p>calibration_rev2.bin · 12 changed blocks</p>
             <div>Operator confirmation <strong>{t > 42 ? 'Confirmed' : 'Required'}</strong></div>
@@ -49,7 +53,7 @@ export function Flash() {
         active={!confirm && !done} reverse={stage !== 4} />
       <Controller label="Flash · 1 MiB" status={done ? 'Verified' : 'Online'}>
         <div className="memory">{Array.from({length: flashSize}, (_, i) => {
-          const index = edits.indexOf(i)
+          const index = editIndex.get(i) ?? -1
           const state = stage === 3 && i < Math.floor(progress * flashSize) ? 'read' : i < verified ? 'verified' : index < 0 ? '' : index < written ? 'written' : 'pending'
           return <i key={i} data-state={state} />
         })}</div>
@@ -68,7 +72,7 @@ export function LiveTune() {
   const synced = t >= syncTick
   const s = run[t]
   const start = traceStart(t)
-  const cells = t < 16 ? [] : t < 28 ? region.slice(0, 2) : region
+  const cells = t < 16 ? emptyCells : t < 28 ? partialRegion : region
   const status = synced ? 'SYNCED' : edited ? 'PENDING' : 'LIVE'
   return <div ref={scene.ref} className="story" data-running={scene.running}>
     <div className="connected live-tune">

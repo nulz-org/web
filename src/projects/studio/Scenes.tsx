@@ -44,6 +44,16 @@ const section = log.slice(dip - 9, dip + 1)
 const affected = correlate(dip - 9, dip)
   .flatMap(({ hits, first }, index) => hits ? [{ index, first }] : [])
   .sort((a, b) => a.first - b.first)
+const emptyCells: number[] = []
+const visitedCache = new Map<number, number[]>()
+for (let c = dip - 9; c <= dip; c++) {
+  visitedCache.set(c, affected.filter(cell => cell.first <= c).map(cell => cell.index))
+}
+const dipTraces = [channels[2], channels[1]].map(c => ({
+  key: c.key,
+  color: c.color,
+  points: log.slice(0, 301).map((s, i) => i + ',' + ((100 - s[c.key]) * .95).toFixed(1)).join(' '),
+}))
 const changes = [17,18,19,28,29,30,83]
 const draft = stock.map((v, i) => changes.includes(i) ? v + 1 : v)
 const extra = changes.at(-1)!
@@ -91,14 +101,13 @@ function Analysis({ mode, t }: {mode: number; t: number}) {
 
   const replay = mode === 1
   const cursor = Math.min(dip, dip - 9 + Math.floor((t - 40) / 2))
-  const visited = affected.filter(cell => cell.first <= cursor).map(cell => cell.index)
+  const visited = visitedCache.get(cursor) ?? emptyCells
   return <div className="inspection">
     {replay ? <div className="recording">
       <Title detail="6.50 - 6.80 s">demo.mlg · Throttle &amp; load</Title>
       <div className="graph-paper">
         <svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true">
-          {[channels[2], channels[1]].map(c => <polyline key={c.key} stroke={c.color}
-            points={log.slice(0,301).map((s,i) => i + ',' + (100 - s[c.key]) * .95).join(' ')} />)}
+          {dipTraces.map(trace => <polyline key={trace.key} stroke={trace.color} points={trace.points} />)}
         </svg>
         {t >= 40 && <i style={{ width: (cursor - dip + 9) / 3 + '%' }} />}
       </div>
@@ -107,7 +116,7 @@ function Analysis({ mode, t }: {mode: number; t: number}) {
       <p>Fueling · Volumetric efficiency</p>
       <span>{t >= 57 ? 'Outlier · 4500 rpm / 30% load' : 'Comparing working copy...'}</span>
     </div>}
-    <MapGrid values={replay ? stock : draft} selected={replay ? visited : t < 51 ? [] : changes}
+    <MapGrid values={replay ? stock : draft} selected={replay ? visited : t < 51 ? emptyCells : changes}
       edited={!replay} badge={replay ? 'REPLAY' : 'MODIFIED'} outlier={!replay && t >= 57 ? extra : undefined} />
   </div>
 }

@@ -1,9 +1,9 @@
-import { memo } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { Window } from './Demo'
 import { MapGrid, TimePlot, Title } from './Instruments'
 import { channels, log } from './replay'
-import { Playback, playbackRate, useSession } from './Session'
+import { Playback, playbackRate, useSession, useSessionFrame } from './Session'
 import { Surface } from './Surface'
 
 const tree = [
@@ -28,10 +28,29 @@ const Explorer = memo(function Explorer() {
   </aside>
 })
 
+const SurfacePanel = memo(function SurfacePanel() {
+  return <div className="panel">
+    <Title detail="Drag to orbit">VE · 3D Surface</Title>
+    <div className="map-tools"><span>Table</span><b>Heat</b><b>Cross</b><b>Trail</b><small>Orbit · Iso</small></div>
+    <Surface />
+  </div>
+})
+
 export function Workspace() {
-  const { frame, playing, seek } = useSession()
+  const ref = useRef<HTMLElement>(null)
+  const [visible, setVisible] = useState(false)
+  const { playing, seek } = useSession()
+  const frame = useSessionFrame(visible)
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => setVisible(entry.isIntersecting),
+      { rootMargin: '200px 0px' },
+    )
+    observer.observe(ref.current!)
+    return () => observer.disconnect()
+  }, [])
   const s = log[frame]
-  return <figure><Window title="nulz studio" status="Demo mode">
+  return <figure ref={ref}><Window title="nulz studio" status="Demo mode">
     <div className="toolbar">
       <span>File</span><span>ECU</span><span>ROM</span><span>View</span><span>Tools</span>
       <div><a href="#flashing">Flasher</a><a href="#live">Live tuning</a><a href="#layouts">Widgets</a></div>
@@ -47,11 +66,7 @@ export function Workspace() {
         </div>
         <div className="dock">
           <div className="panel"><MapGrid frame={frame} /></div>
-          <div className="panel">
-            <Title detail="Drag to orbit">VE · 3D Surface</Title>
-            <div className="map-tools"><span>Table</span><b>Heat</b><b>Cross</b><b>Trail</b><small>Orbit · Iso</small></div>
-            <Surface />
-          </div>
+          <SurfacePanel />
           <TimePlot title="Engine speed & load" ids={[0,1]} frame={frame} />
           <div className="readings"><Title detail="Current">Channels</Title>
             {channels.map(c => <div key={c.key} style={{ color: c.color }}>{c.label}<span>{s[c.key]} {c.unit}</span></div>)}

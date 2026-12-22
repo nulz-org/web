@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { cols, last, log, rows } from './replay'
 import { useSession } from './Session'
 import { vertex } from './landscape'
@@ -12,7 +12,7 @@ void main() {
 }`
 
 function renderer(node: HTMLCanvasElement) {
-  const gl = node.getContext('webgl2', { antialias: false, alpha: false, depth: false })
+  const gl = node.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false })
   if (!gl) return
   const program = gl.createProgram()!
   for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
@@ -39,33 +39,48 @@ function renderer(node: HTMLCanvasElement) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+
   const uniform = (name: string) => gl.getUniformLocation(program, name)
-  const grid = uniform('grid'), scale = uniform('scale'), portrait = uniform('portrait')
+  const gridX = uniform('gridX'), invGrid = uniform('invGrid')
+  const texScale = uniform('texScale'), texOffset = uniform('texOffset')
+  const scale = uniform('scale'), portrait = uniform('portrait')
   const reading = uniform('reading'), phase = uniform('phase')
+  gl.uniform2f(texScale, (cols - 1) / cols, (rows - 1) / rows)
+  gl.uniform2f(texOffset, .5 / cols, .5 / rows)
+
   let values: number[] | undefined
+  let count = 0
   return {
-    draw(frame: number, map: number[]) {
-      const w = node.clientWidth, h = node.clientHeight
-      if (!w || !h) return
-      const ratio = Math.min(2, devicePixelRatio, 3200 / w, 2400 / h)
-      if (node.width !== Math.round(w * ratio) || node.height !== Math.round(h * ratio)) {
-        node.width = Math.round(w * ratio)
-        node.height = Math.round(h * ratio)
-        gl.viewport(0, 0, node.width, node.height)
+    resize(w: number, h: number) {
+      if (!w || !h) {
+        count = 0
+        return
       }
+      const ratio = Math.min(2, devicePixelRatio, 3200 / w, 2400 / h)
+      const pw = Math.round(w * ratio), ph = Math.round(h * ratio)
+      if (node.width !== pw || node.height !== ph) {
+        node.width = pw
+        node.height = ph
+        gl.viewport(0, 0, pw, ph)
+      }
+      const x = Math.min(1500, Math.round(w * .92)), y = Math.min(430, Math.round(h * .48))
+      count = x * y
+      gl.uniform1i(gridX, x)
+      gl.uniform2f(invGrid, 1 / x, 1 / y)
+      gl.uniform1f(scale, ratio * Math.max(1, w / 1700))
+      gl.uniform1f(portrait, Math.max(0, Math.min(1, (1.35 - w / h) * 1.15)))
+    },
+    draw(frame: number, map: number[]) {
+      if (!count) return
       if (map !== values) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, cols, rows, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(map))
         values = map
       }
-      const x = Math.min(1500, Math.round(w * .92)), y = Math.min(430, Math.round(h * .48))
       const point = log[frame]
-      gl.uniform2f(grid, x, y)
-      gl.uniform1f(scale, ratio * Math.max(1, w / 1700))
-      gl.uniform1f(portrait, Math.max(0, Math.min(1, (1.35 - w / h) * 1.15)))
       gl.uniform1f(phase, Math.PI * 2 * frame / last)
       gl.uniform2f(reading, point.x / (cols - 1), point.y / (rows - 1))
       gl.clear(gl.COLOR_BUFFER_BIT)
-      gl.drawArrays(gl.POINTS, 0, x * y)
+      gl.drawArrays(gl.POINTS, 0, count)
     },
     dispose() {
       gl.deleteTexture(texture)
@@ -76,35 +91,47 @@ function renderer(node: HTMLCanvasElement) {
 
 export function SignalField() {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const field = useRef<ReturnType<typeof renderer>>(undefined)
-  const { frame, map } = useSession()
-  const [visible, setVisible] = useState(false)
-  const [size, resize] = useState(0)
+  const { map, getFrame, subscribe } = useSession()
+  const mapRef = useRef(map)
+  mapRef.current = map
+
   useEffect(() => {
     const node = canvas.current!
-    function init() {
-      field.current = renderer(node)
-      node.hidden = !field.current
-      resize(n => n + 1)
+    let field: ReturnType<typeof renderer>
+    let visible = false
+    function draw(frame: number) {
+      if (visible) field?.draw(frame, mapRef.current)
     }
-    const observer = new ResizeObserver(() => resize(n => n + 1))
-    const view = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting))
+    function syncSize() {
+      field?.resize(node.clientWidth, node.clientHeight)
+      draw(getFrame())
+    }
+    function init() {
+      field?.dispose()
+      field = renderer(node)
+      node.hidden = !field
+      syncSize()
+    }
+    const observer = new ResizeObserver(syncSize)
+    const view = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting
+      if (visible) draw(getFrame())
+    })
     const lost = (e: Event) => e.preventDefault()
     node.addEventListener('webglcontextlost', lost)
     node.addEventListener('webglcontextrestored', init)
     observer.observe(node)
     view.observe(node)
     init()
+    const unsubscribe = subscribe(draw)
     return () => {
+      unsubscribe()
       observer.disconnect()
       view.disconnect()
       node.removeEventListener('webglcontextlost', lost)
       node.removeEventListener('webglcontextrestored', init)
-      field.current?.dispose()
+      field?.dispose()
     }
-  }, [])
-  useEffect(() => {
-    if (visible) field.current?.draw(frame, map)
-  }, [visible, frame, map, size])
-  return <div className="landscape" aria-hidden="true"><canvas ref={canvas} /></div>
+  }, [getFrame, subscribe])
+  return <div className="landscape" aria-hidden="true"><canvas ref={canvas} /><i className="scrim" /></div>
 }

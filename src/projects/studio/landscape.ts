@@ -2,7 +2,10 @@ export const vertex = `#version 300 es
 precision highp float;
 
 uniform sampler2D calibration;
-uniform vec2 grid;
+uniform int gridX;
+uniform vec2 invGrid;
+uniform vec2 texScale;
+uniform vec2 texOffset;
 uniform vec2 reading;
 uniform float phase;
 uniform float scale;
@@ -17,15 +20,14 @@ vec3 noise3(vec2 p) {
 }
 
 void main() {
-  float id = float(gl_VertexID);
-  vec2 pixel = vec2(mod(id, grid.x), floor(id / grid.x));
+  int ix = gl_VertexID % gridX;
+  int iy = gl_VertexID / gridX;
+  vec2 pixel = vec2(float(ix), float(iy));
   vec3 seed = noise3(pixel);
-  vec2 uv = (pixel + seed.xy * .55) / grid;
+  vec2 uv = (pixel + seed.xy * .55) * invGrid;
   float u = uv.x * 1.4 - .2;
   float v = uv.y;
-  vec2 dims = vec2(textureSize(calibration, 0));
-  vec2 coord = (vec2(u, v) * (dims - 1.) + .5) / dims;
-  float ve = textureLod(calibration, coord, 0.).r * 255.;
+  float ve = textureLod(calibration, vec2(u, v) * texScale + texOffset, 0.).r * 255.;
   float wave = sin(u * 11. + v * 5. + phase);
   float crossWave = cos(7. * u - 9. * v + phase * 2.);
   float x = .945 - .89 * u - .095 * sin(3.14159 * u) + .125 * (v - .25);
@@ -34,10 +36,10 @@ void main() {
   y += .045 * wave + .052 * crossWave;
   y = mix(y, .48 + .48 * y, portrait);
 
-  vec2 offset = (vec2(u,v) - reading) * vec2(1., .54);
+  vec2 offset = (vec2(u, v) - reading) * vec2(1., .54);
   float beam = exp(-abs(offset.x) * 65.);
   float hit = exp(-dot(offset, offset) * 120.);
-  float line = max(1. - step(1., mod(pixel.y, 12.)), 1. - step(1., mod(pixel.x, 20.)));
+  float line = float(iy % 12 == 0 || ix % 20 == 0);
   float crest = exp(-v * 8.);
   float ripple = .5 + .5 * sin(45. * v + 21. * u + 3. * phase);
   light = mix(vec3(.018,.065,.49), vec3(.11,.28,1.), ripple * .55 + crest * .45);
@@ -48,7 +50,7 @@ void main() {
 
   // Scatter a small fraction of the surface samples above the ridges.
   if (seed.z < .045) {
-    float age = fract(seed.x + phase / 6.2831853 * 2.);
+    float age = fract(seed.x + phase * .318309886);
     y -= .55 * age * age;
     x += age * .09 * crossWave;
     light = vec3(.68,.81,1.) * (1. - age) * (.2 + seed.y);

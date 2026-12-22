@@ -1,11 +1,30 @@
 import { memo, type ReactNode } from 'react'
 import { channels, cols, loads, log, speeds, stock, wrap } from './replay'
 
+const emptySelection: number[] = []
+
 export function Title({ children, detail }: { children: ReactNode; detail?: ReactNode }) {
   return <div className="instrument-title">{children}<small>{detail}</small><span aria-hidden="true">···</span></div>
 }
 
-export function MapGrid({ values = stock, selected = [], frame, edited, badge, outlier, track = log, ignition = false }: {
+const MatrixCells = memo(function MatrixCells({ values, selected, edited, outlier, ignition }: {
+  values: number[]
+  selected: number[]
+  edited?: boolean
+  outlier?: number
+  ignition: boolean
+}) {
+  const active = selected.length ? new Set(selected) : null
+  return <>
+    {values.map((value, i) => {
+      const hit = active ? active.has(i) : false
+      return <span key={i} data-outlier={i === outlier} data-selected={hit} data-edited={edited && hit}
+        style={{backgroundColor: 'hsl(' + Math.round(ignition ? 210 - (value - 7) * 6 : 126 - (value - 36) * 2.18) + ' 80% 77%)'}}>{value}</span>
+    })}
+  </>
+})
+
+export function MapGrid({ values = stock, selected = emptySelection, frame, edited, badge, outlier, track = log, ignition = false }: {
   values?: number[]
   selected?: number[]
   frame?: number
@@ -23,8 +42,7 @@ export function MapGrid({ values = stock, selected = [], frame, edited, badge, o
       <div className="rpm-axis"><span>rpm</span>{speeds.map(speed => <span key={speed}>{speed}</span>)}</div>
       <div className="load-axis">{loads.map(load => <span key={load}>{load}%</span>)}</div>
       <div className="cells">
-        {values.map((value, i) => <span key={i} data-outlier={i === outlier} data-selected={selected.includes(i)} data-edited={edited && selected.includes(i)}
-          style={{backgroundColor: 'hsl(' + Math.round(ignition ? 210 - (value - 7) * 6 : 126 - (value - 36) * 2.18) + ' 80% 77%)'}}>{value}</span>)}
+        <MatrixCells values={values} selected={selected} edited={edited} outlier={outlier} ignition={ignition} />
         {frame !== undefined && s && <>
           <svg className="trail" viewBox="0 0 110 90" preserveAspectRatio="none" aria-hidden="true">
             <polyline stroke="#dd4781" points={Array.from({length: 39}, (_,i) => {
@@ -40,16 +58,31 @@ export function MapGrid({ values = stock, selected = [], frame, edited, badge, o
   </div>
 }
 
-const paths = channels.map(({key,min,max}) => [...log,...log].map((v, i) =>
-  i + ',' + (96 - 92 * (v[key] - min) / (max - min)).toFixed(1)).join(' '))
-
-const Path = memo(function Path({ id }: {id: number}) {
-  return <polyline points={paths[id]} stroke={channels[id].color} />
+const traces = channels.map(({ key, min, max }) => {
+  const count = log.length * 2
+  const offsets = new Int32Array(count + 1)
+  const parts = new Array<string>(count)
+  let pos = 0
+  for (let i = 0; i < count; i++) {
+    offsets[i] = pos
+    const v = log[i < log.length ? i : i - log.length]
+    const token = i + ',' + (96 - 92 * (v[key] - min) / (max - min)).toFixed(1)
+    parts[i] = token
+    pos += token.length + 1
+  }
+  offsets[count] = pos
+  return { text: parts.join(' '), offsets }
 })
 
 export function Trace({ frame, ids, span = 210 }: {frame: number; ids: number[]; span?: number}) {
-  return <svg className="traces" viewBox={`${frame + log.length - span} 0 ${span} 100`} preserveAspectRatio="none" aria-hidden="true">
-    {ids.map(id => <Path key={id} id={id} />)}
+  const start = frame + log.length - span
+  const from = Math.max(0, start)
+  const to = Math.min(log.length * 2, start + span + 1)
+  return <svg className="traces" viewBox={`${start} 0 ${span} 100`} preserveAspectRatio="none" aria-hidden="true">
+    {ids.map(id => {
+      const { text, offsets } = traces[id]
+      return <polyline key={id} points={text.slice(offsets[from], offsets[to] - 1)} stroke={channels[id].color} />
+    })}
   </svg>
 }
 
@@ -77,7 +110,7 @@ export function TimePlot({ frame, ids, title }: {frame: number; ids: number[]; t
 export function Bars({ frame, ids = [1,2,3] }: { frame: number; ids?: number[] }) {
   return <div className="bars"><Title>Combined bars</Title>
     {ids.map(id => channels[id]).map(c => <div key={c.key} style={{color:c.color}}>
-      <span>{c.label}</span><i><b style={{width: (log[frame][c.key] - c.min) * 100 / (c.max - c.min) + '%'}} /></i>
+      <span>{c.label}</span><i><b style={{transform: 'scaleX(' + (log[frame][c.key] - c.min) / (c.max - c.min) + ')'}} /></i>
       <strong>{log[frame][c.key]}</strong>
     </div>)}
   </div>

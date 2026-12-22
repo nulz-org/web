@@ -1,12 +1,29 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../../components/Icon'
 import { frequency, stock, wrap } from './replay'
 
 export const playbackRate = .75
 
-function useSessionState() {
-  const [frame, setFrame] = useState(127)
+type FrameListener = (frame: number) => void
+
+interface SessionValue {
+  playing: boolean
+  seek: (to: number) => void
+  toggle: () => void
+  map: number[]
+  getFrame: () => number
+  subscribe: (listener: FrameListener) => () => void
+}
+
+function useSessionState(): SessionValue {
+  const frameRef = useRef(127)
+  const listeners = useRef(new Set<FrameListener>())
   const [playing, setPlaying] = useState(false)
+
+  const emit = useCallback((next: number) => {
+    frameRef.current = next
+    for (const listener of listeners.current) listener(next)
+  }, [])
 
   useEffect(() => {
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -18,13 +35,13 @@ function useSessionState() {
 
   useEffect(() => {
     if (!playing) return
-    let id: number
+    let id = 0
     let clock = performance.now()
     const step = 1000 / (frequency * playbackRate)
     function tick(now: number) {
       const frames = Math.floor((now - clock) / step)
       if (frames > 0) {
-        setFrame(i => wrap(i + frames))
+        emit(wrap(frameRef.current + frames))
         clock += frames * step
       }
       id = requestAnimationFrame(tick)
@@ -40,17 +57,24 @@ function useSessionState() {
       document.removeEventListener('visibilitychange', sync)
       cancelAnimationFrame(id)
     }
-  }, [playing])
+  }, [playing, emit])
 
-  function seek(to: number) {
+  const seek = useCallback((to: number) => {
     setPlaying(false)
-    setFrame(to)
-  }
+    emit(to)
+  }, [emit])
 
-  return { frame, playing, seek, toggle: () => setPlaying(p => !p), map: stock }
+  const toggle = useCallback(() => setPlaying(p => !p), [])
+  const getFrame = useCallback(() => frameRef.current, [])
+  const subscribe = useCallback((listener: FrameListener) => {
+    listeners.current.add(listener)
+    return () => { listeners.current.delete(listener) }
+  }, [])
+
+  return useMemo(() => ({ playing, seek, toggle, map: stock, getFrame, subscribe }), [playing, seek, toggle, getFrame, subscribe])
 }
 
-const Context = createContext<ReturnType<typeof useSessionState> | null>(null)
+const Context = createContext<SessionValue | null>(null)
 
 export function Session({ children }: { children: ReactNode }) {
   return <Context.Provider value={useSessionState()}>{children}</Context.Provider>
@@ -60,6 +84,17 @@ export function useSession() {
   const value = useContext(Context)
   if (!value) throw Error('Missing Studio session')
   return value
+}
+
+export function useSessionFrame(active = true) {
+  const { getFrame, subscribe } = useSession()
+  const [frame, setFrame] = useState(getFrame)
+  useEffect(() => {
+    if (!active) return
+    setFrame(getFrame())
+    return subscribe(setFrame)
+  }, [active, getFrame, subscribe])
+  return frame
 }
 
 export function Playback() {

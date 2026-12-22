@@ -15,22 +15,29 @@ export function Download() {
         menu.querySelector('summary')!.focus()
       }
     }
-    const reveal = () => {
-      if (!menu.open) return
-      const panel = menu.querySelector('.packages')!
-      if (panel.getBoundingClientRect().bottom > window.innerHeight - 16) {
-        panel.scrollIntoView({ block: 'nearest' })
-      }
-    }
-    menu.addEventListener('toggle', reveal)
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('focusin', outside)
-    document.addEventListener('keydown', escape)
-    return () => {
-      menu.removeEventListener('toggle', reveal)
+    const detach = () => {
       document.removeEventListener('pointerdown', outside)
       document.removeEventListener('focusin', outside)
       document.removeEventListener('keydown', escape)
+    }
+    const onToggle = () => {
+      if (menu.open) {
+        document.addEventListener('pointerdown', outside)
+        document.addEventListener('focusin', outside)
+        document.addEventListener('keydown', escape)
+        const panel = menu.querySelector('.packages')!
+        if (panel.getBoundingClientRect().bottom > window.innerHeight - 16) {
+          panel.scrollIntoView({ block: 'nearest' })
+        }
+      } else {
+        detach()
+      }
+    }
+    menu.addEventListener('toggle', onToggle)
+    if (menu.open) onToggle()
+    return () => {
+      menu.removeEventListener('toggle', onToggle)
+      detach()
     }
   }, [])
 

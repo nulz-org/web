@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { repository } from './product'
 import { Chip, LinkBus, useScene, Window } from './Demo'
 import { TimePlot } from './Instruments'
@@ -17,12 +17,26 @@ const groups = [
 ]
 
 export function Overview() {
-  return <div className="cloud">
+  const ref = useRef<HTMLDivElement>(null)
+  const [running, setRunning] = useState(false)
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => setRunning(entry.isIntersecting),
+      { rootMargin: '100px 0px' },
+    )
+    observer.observe(ref.current!)
+    return () => observer.disconnect()
+  }, [])
+  return <div ref={ref} className="cloud" data-running={running}>
     <svg viewBox="0 0 900 450" preserveAspectRatio="none" aria-hidden="true">
       {[[150,75],[450,75],[750,75],[150,225],[750,225],[150,375],[450,375],[750,375]].map(([x,y],i) =>
         <path key={i} d={`M450 225 C${x} 225 450 ${y} ${x} ${y}`} />)}
     </svg>
-    <a href="#assistant" className="nucleus"><svg viewBox="0 0 299 136" width="60" height="32" aria-hidden="true"><use href="/studio.svg#mark" /></svg>
+    <a href="#assistant" className="nucleus">
+      <i className="mark" aria-hidden="true">
+        <svg viewBox="0 0 299 136" width="60" height="32"><use href="/studio.svg#mark" /></svg>
+        <svg className="glow" viewBox="0 0 299 136" width="60" height="32"><use href="/studio.svg#mark" /></svg>
+      </i>
       <strong>nulz studio</strong><span>AI Agent · Local MCP · UI picker<br />ROM edits · Confirmed CAN commands</span></a>
     {groups.map(([title, href, ...tools], i) => <a href={href} key={title} style={{animationDelay: -i * 1.5 + 's'}}>
       <strong>{title}</strong>

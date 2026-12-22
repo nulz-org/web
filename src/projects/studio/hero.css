@@ -1,9 +1,22 @@
 @scope (.studio) {
   :scope {
     --inset: clamp(20px, 3.3vw, 72px);
-    overflow: clip; isolation: isolate;
+    position: fixed; inset: 0; overflow: hidden; isolation: isolate;
     -webkit-font-smoothing: antialiased;
     background: #030407;
+  }
+  .reel {
+    position: absolute; inset: 0; z-index: 1;
+    overflow: hidden auto; overscroll-behavior: contain;
+    scroll-behavior: smooth; outline: none;
+    --fade-top: 52px; --solid-top: 104px; --solid-bottom: 72px; --fade-bottom: 8px;
+    mask-image: linear-gradient(to bottom,
+      transparent 0, transparent var(--fade-top),
+      #000 var(--solid-top), #000 calc(100% - var(--solid-bottom)),
+      transparent calc(100% - var(--fade-bottom)));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reel { scroll-behavior: auto }
   }
   .masthead {
     position: fixed; inset: 0 0 auto; height: 80px;
@@ -24,14 +37,15 @@
     display: grid; place-items: center;
   }
   .landscape {
-    position: fixed; inset: 0; pointer-events: none; z-index: -1;
+    position: fixed; inset: 0; pointer-events: none; z-index: -1; contain: strict;
     background: radial-gradient(ellipse 75% 56% at 44% 110%, #1139aa80, transparent),
       radial-gradient(ellipse at 23% 62%, #0c1d5333, transparent 50%), #020306;
   }
   .landscape canvas:not([hidden]) { display: block; width: 100%; height: 100%; position: absolute }
+  .landscape .scrim { position: absolute; inset: 0; background: #030407; opacity: 0; z-index: 1 }
   .landscape::after {
-    content: ''; position: absolute; inset: 0;
-    background: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' opacity='.098' d='M0 0h160v160H0z'/%3E%3C/svg%3E") repeat 0 0/160px,
+    content: ''; position: absolute; inset: 0; z-index: 2;
+    background: url('./noise.png') repeat 0 0/128px,
       radial-gradient(ellipse 28% 26% at 50% 65%, #010206ed, transparent),
       linear-gradient(transparent 80%, #01020ad9);
   }
@@ -85,20 +99,17 @@
       mask-size: 320% 100%;
       animation: cycle 21s infinite linear;
     }
+    .benefits[data-running=false] b { animation-play-state: paused }
     .benefits b:nth-child(2) { animation-delay: -16.8s }
     .benefits b:nth-child(3) { animation-delay: -12.6s }
     .benefits b:nth-child(4) { animation-delay: -8.4s }
     .benefits b:nth-child(5) { animation-delay: -4.2s }
-    @supports (animation-timeline: view()) {
-      @keyframes fade-hero { to { opacity: 0; transform: translateY(-5vh) scale(.94); filter: blur(7px) } }
-      .headline:not(:has(details[open])) { animation: fade-hero linear both; animation-timeline: view(); animation-range: exit 0% exit 68% }
-    }
-    h1 span, .headline p, .install { animation: resolve-line .83s cubic-bezier(.2,.68,.25,1) backwards }
+    h1 span, .headline p, .headline .install { animation: resolve-line .83s cubic-bezier(.2,.68,.25,1) backwards }
     h1 span:first-child { animation-name: reveal-benefit; animation-delay: .06s }
     h1 span:nth-child(2) { animation-delay: .13s }
     h1 span:last-child { animation-delay: .2s }
     .headline p { animation-delay: .27s }
-    .install { animation-delay: .34s }
+    .headline .install { animation-delay: .34s }
   }
   @media (max-width: 900px) {
     h1 { font-size: min(11vw, 11.3svh) }
