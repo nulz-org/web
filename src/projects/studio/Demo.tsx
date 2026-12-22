@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../../components/Icon'
+import styles from './Showcase.module.css'
 
 export function useScene(end: number, loop = true) {
   const ref = useRef<HTMLDivElement>(null)
@@ -42,8 +43,8 @@ export type Scene = ReturnType<typeof useScene>
 export function Window({ title, status, children, scene }: {
   title: string; status?: ReactNode; children: ReactNode; scene?: Scene
 }) {
-  return <div className="app-window">
-    <div className="window-title">
+  return <div className={styles.appWindow}>
+    <div className={styles.windowTitle}>
       <svg viewBox="0 0 299 136" width="23" height="14" aria-hidden="true"><use href="/studio.svg#mark" /></svg>
       {title}
       <span>{status}</span>
@@ -55,7 +56,7 @@ export function Window({ title, status, children, scene }: {
 }
 
 export function Pointer({ x, y, click }: { x: number; y: number | string; click?: boolean }) {
-  return <div className="pointer" aria-hidden="true" data-click={click} style={{ left: x + '%', top: typeof y === 'number' ? y + '%' : y }}>
+  return <div className={styles.pointer} aria-hidden="true" data-click={click} style={{ left: x + '%', top: typeof y === 'number' ? y + '%' : y }}>
     <svg width="20" height="24" viewBox="0 0 20 24">
       <path d="M2 2v18l5-5 4 8 4-2-4-8h7Z" fill="#fff" stroke="#111" strokeWidth="1.6" strokeLinejoin="round" />
     </svg>
@@ -65,13 +66,13 @@ export function Pointer({ x, y, click }: { x: number; y: number | string; click?
 export function LinkBus({ label, detail, reverse, active = true }: {
   label: string; detail: string; reverse?: boolean; active?: boolean
 }) {
-  return <div className="link-bus" data-reverse={reverse} data-active={active}>
+  return <div className={styles.linkBus} data-part="link-bus" data-reverse={reverse} data-active={active}>
     <span>{label}</span><div aria-hidden="true"><i /><i /><i /></div><small>{detail}</small>
   </div>
 }
 
 export function Chip() {
-  return <svg className="chip" width="36" height="36" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+  return <svg className={styles.chip} width="36" height="36" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
     <rect x="6" y="6" width="20" height="20" rx="3" /><rect x="11" y="11" width="10" height="10" rx="1" />
     {[10,14,18,22].map(i => <path key={i} d={`M${i} 2v4m0 20v4M2 ${i}h4m20 0h4`} />)}
   </svg>

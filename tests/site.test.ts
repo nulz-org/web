@@ -153,8 +153,8 @@ test('Studio shows the workbench before the feature demos and keeps playback in 
   const order = ['workspace', 'flashing', 'live', 'layouts', 'assistant', 'adapters', 'overview', 'start']
   const offsets = order.map(id => html.indexOf('id="' + id + '"'))
   assert.ok(offsets.every((position, i) => position > (offsets[i - 1] ?? -1)))
-  assert.doesNotMatch(html.slice(0, offsets[0]), /class="playback"|class="stream"/)
-  assert.match(html.slice(offsets[0], offsets[1]), /class="playback"/)
+  assert.doesNotMatch(html.slice(0, offsets[0]), /data-part="playback"|class="stream"/)
+  assert.match(html.slice(offsets[0], offsets[1]), /data-part="playback"/)
 })
 
 test('the simulated flash backs up after confirmation and verifies after all writes', () => {
@@ -209,7 +209,7 @@ test('the spark advance display tracks the active cells and changes only after R
 test('the hero download button omits version until GitHub resolves and the CAN demo starts inactive', async () => {
   const { default: Studio } = await import('../src/projects/studio/Studio')
   const html = renderToString(createElement(Studio))
-  const hero = html.slice(html.indexOf('class="hero"'), html.indexOf('id="workspace"'))
+  const hero = html.slice(html.indexOf('data-section="hero"'), html.indexOf('id="workspace"'))
   const summary = hero.slice(hero.indexOf('<summary>'), hero.indexOf('</summary>'))
   assert.match(summary, /Download Studio/)
   assert.doesNotMatch(summary, /<span>/)
@@ -224,14 +224,14 @@ test('flashing and live tuning share the controller and the timing gauge belongs
   const flash = renderToString(createElement(Flash))
   const live = renderToString(createElement(LiveTune))
   for (const html of [flash, live]) {
-    assert.equal(html.match(/class="controller-face"/g)?.length, 1)
+    assert.equal(html.match(/data-part="controller-face"/g)?.length, 1)
     assert.match(html, /Engine ECU/)
   }
-  assert.ok(flash.indexOf('class="controller-face"') > flash.indexOf('class="link-bus"'))
-  const [controller, dashboard] = live.split('class="link-bus"')
+  assert.ok(flash.indexOf('data-part="controller-face"') > flash.indexOf('data-part="link-bus"'))
+  const [controller, dashboard] = live.split('data-part="link-bus"')
   assert.match(dashboard, /Spark advance/)
   assert.match(dashboard, /Ignition timing/)
-  assert.match(controller, /class="ram-cells"/)
+  assert.match(controller, /data-part="ram-cells"/)
   assert.doesNotMatch(controller, /Spark advance/)
 })
 
@@ -313,4 +313,17 @@ test('prerendered output contains full SEO metadata, JSON-LD, sitemap, robots, a
 
   const robots = readFileSync('dist/robots.txt', 'utf8')
   assert.ok(robots.includes(`Sitemap: ${siteOrigin}/sitemap.xml`))
+
+  const homeHtml = readFileSync('dist/index.html', 'utf8')
+  const studioHtml = readFileSync('dist/studio/index.html', 'utf8')
+  const cssLinks = (html: string) => Array.from(html.matchAll(/<link[^>]+rel="stylesheet"[^>]*href="([^"]+)"/g), m => m[1])
+  const homeCss = cssLinks(homeHtml)
+  const studioCss = cssLinks(studioHtml)
+  assert.ok(homeCss.length >= 1)
+  assert.ok(studioCss.length > homeCss.length, 'studio should load its own split stylesheet')
+  assert.ok(!homeCss.some(href => href.toLowerCase().includes('studio')), 'home should not load studio CSS')
+  const studioCssContent = studioCss.map(href => readFileSync(`dist${href}`, 'utf8')).join('\n')
+  const heroClass = studioHtml.match(/<section class="([^"]+)" data-section="hero"/)?.[1]
+  assert.ok(heroClass, 'hero class should exist in prerendered HTML')
+  assert.ok(studioCssContent.includes(`.${heroClass}`), 'SSR CSS module hash must match bundled CSS')
 })

@@ -1,0 +1,22 @@
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import Home from './pages/Home'
+import { NotFound } from './pages/NotFound'
+import { organization, projects, site } from './projects'
+
+export { organization, projects, site }
+
+export function renderHome() {
+  return renderToString(createElement(Home))
+}
+
+export function renderNotFound() {
+  return renderToString(createElement(NotFound))
+}
+
+export async function renderProject(slug: string) {
+  const project = projects.find(p => p.slug === slug)
+  if (!project) throw new Error(`Unknown project: ${slug}`)
+  const { default: Page } = await project.load()
+  return renderToString(createElement(Page))
+}

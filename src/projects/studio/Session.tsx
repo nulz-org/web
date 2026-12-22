@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../../components/Icon'
 import { frequency, stock, wrap } from './replay'
+import styles from './Showcase.module.css'
 
 export const playbackRate = .75
 
@@ -100,7 +101,7 @@ export function useSessionFrame(active = true) {
 export function Playback() {
   const { playing, toggle } = useSession()
   const label = playing ? 'Pause playback' : 'Resume playback'
-  return <button className="playback" onClick={toggle} aria-label={label} title={label}>
+  return <button className={styles.playback} data-part="playback" onClick={toggle} aria-label={label} title={label}>
     <Icon name={playing ? 'pause' : 'play'} size={14} />
   </button>
 }

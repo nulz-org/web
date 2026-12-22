@@ -1,9 +1,5 @@
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import './styles/base.css'
-import './styles/site.css'
-import './projects/studio/studio.css'
-import './projects/studio/hero.css'
-import './projects/studio/showcase.css'
 import { resolveProject, site } from './projects'
 import { NotFound } from './pages/NotFound'
 

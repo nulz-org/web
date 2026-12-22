@@ -3,6 +3,7 @@ import { repository } from './product'
 import { Chip, LinkBus, useScene, Window } from './Demo'
 import { TimePlot } from './Instruments'
 import { wrap } from './replay'
+import styles from './Showcase.module.css'
 
 const docs = repository + '/blob/master/docs/'
 const groups = [
@@ -27,20 +28,20 @@ export function Overview() {
     observer.observe(ref.current!)
     return () => observer.disconnect()
   }, [])
-  return <div ref={ref} className="cloud" data-running={running}>
+  return <div ref={ref} className={styles.cloud} data-reveal="" data-running={running}>
     <svg viewBox="0 0 900 450" preserveAspectRatio="none" aria-hidden="true">
-      {[[150,75],[450,75],[750,75],[150,225],[750,225],[150,375],[450,375],[750,375]].map(([x,y],i) =>
+      {[[150, 75], [450, 75], [750, 75], [150, 225], [750, 225], [150, 375], [450, 375], [750, 375]].map(([x, y], i) =>
         <path key={i} d={`M450 225 C${x} 225 450 ${y} ${x} ${y}`} />)}
     </svg>
-    <a href="#assistant" className="nucleus">
-      <i className="mark" aria-hidden="true">
+    <a href="#assistant" className={styles.nucleus}>
+      <i className={styles.mark} aria-hidden="true">
         <svg viewBox="0 0 299 136" width="60" height="32"><use href="/studio.svg#mark" /></svg>
-        <svg className="glow" viewBox="0 0 299 136" width="60" height="32"><use href="/studio.svg#mark" /></svg>
+        <svg className={styles.glow} viewBox="0 0 299 136" width="60" height="32"><use href="/studio.svg#mark" /></svg>
       </i>
       <strong>nulz studio</strong><span>AI Agent · Local MCP · UI picker<br />ROM edits · Confirmed CAN commands</span></a>
     {groups.map(([title, href, ...tools], i) => {
       const external = href.startsWith('http')
-      return <a href={href} key={title} style={{animationDelay: -i * 1.5 + 's'}}
+      return <a href={href} key={title} style={{ animationDelay: -i * 1.5 + 's' }}
         target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>
         <strong>{title}</strong>
         <span>{tools.map(tool => <span key={tool}>{tool}</span>)}</span>
@@ -68,22 +69,22 @@ export function Adapters() {
   const current = scene.quiet ? selection?.index ?? 2
     : ((selection?.index ?? 0) + Math.floor(elapsed / dwellTicks)) % connections.length
   const [transport] = connections[current]
-  return <div ref={scene.ref} className="story" data-running={scene.running}>
-    <div className="connected hardware">
-      <div className="adapter-list" role="group" aria-label="Adapter type">
+  return <div ref={scene.ref} className={styles.story} data-reveal="" data-running={scene.running}>
+    <div className={`${styles.connected} ${styles.hardware}`}>
+      <div className={styles.adapterList} role="group" aria-label="Adapter type">
         {connections.map(([type, models, short], i) => <button key={type} type="button"
           aria-pressed={i === current} onClick={() => select({ index: i, tick: scene.tick })}>
-          <span className="protocol">{type}</span>
-          <span className="models">{short ? <><span>{models}</span><span title={models}>{short}</span></> : models}</span>
+          <span className={styles.protocol}>{type}</span>
+          <span className={styles.models}>{short ? <><span>{models}</span><span title={models}>{short}</span></> : models}</span>
         </button>)}
       </div>
       <LinkBus label={transport} detail="Data stream" />
       <Window title="Telemetry & Replay" status="Demo" scene={scene}>
-        <div className="adapter-meta"><Chip /><div><b>{transport}</b><span>Engine speed · Load</span></div></div>
-        <TimePlot title="Live channels" ids={[0,1]} frame={wrap(scene.tick * 3)} />
-        <div className="status-bar"><b>Connected</b><span>Receiving telemetry</span></div>
+        <div className={styles.adapterMeta}><Chip /><div><b>{transport}</b><span>Engine speed · Load</span></div></div>
+        <TimePlot title="Live channels" ids={[0, 1]} frame={wrap(scene.tick * 3)} />
+        <div className={styles.statusBar}><b>Connected</b><span>Receiving telemetry</span></div>
       </Window>
     </div>
-    <p className="caption">Available operations depend on the driver, ECU and plugin. <a href={docs + 'integrations.md'} target="_blank" rel="noopener noreferrer">Adapter and driver guide</a></p>
+    <p className={styles.caption}>Available operations depend on the driver, ECU and plugin. <a href={docs + 'integrations.md'} target="_blank" rel="noopener noreferrer">Adapter and driver guide</a></p>
   </div>
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { cols, last, log, rows } from './replay'
 import { useSession } from './Session'
 import { vertex } from './landscape'
+import styles from './SignalField.module.css'
 
 const fragment = `#version 300 es
 precision mediump float;
@@ -133,5 +134,5 @@ export function SignalField() {
       field?.dispose()
     }
   }, [getFrame, subscribe])
-  return <div className="landscape" aria-hidden="true"><canvas ref={canvas} /><i className="scrim" /></div>
+  return <div className={styles.landscape} aria-hidden="true"><canvas ref={canvas} /><i className={styles.scrim} data-scrim /></div>
 }
