@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { cols, last, log, rows } from './replay'
-import { useSession } from './Session'
+import { useSession } from './sessionContext'
 import { vertex } from './landscape'
 import styles from './SignalField.module.css'
 
@@ -13,10 +13,18 @@ void main() {
 }`
 
 function renderer(node: HTMLCanvasElement) {
-  const gl = node.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false })
+  const gl = node.getContext('webgl2', {
+    antialias: false,
+    alpha: false,
+    depth: false,
+    stencil: false,
+  })
   if (!gl) return
   const program = gl.createProgram()!
-  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+  for (const [type, source] of [
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
+  ] as const) {
     const shader = gl.createShader(type)!
     gl.shaderSource(shader, source)
     gl.compileShader(shader)
@@ -33,7 +41,7 @@ function renderer(node: HTMLCanvasElement) {
   gl.useProgram(program)
   gl.enable(gl.BLEND)
   gl.blendFunc(gl.ONE, gl.ONE)
-  gl.clearColor(.003, .005, .013, 1)
+  gl.clearColor(0.003, 0.005, 0.013, 1)
   const texture = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D, texture)
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
@@ -42,12 +50,16 @@ function renderer(node: HTMLCanvasElement) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
 
   const uniform = (name: string) => gl.getUniformLocation(program, name)
-  const gridX = uniform('gridX'), invGrid = uniform('invGrid')
-  const texScale = uniform('texScale'), texOffset = uniform('texOffset')
-  const scale = uniform('scale'), portrait = uniform('portrait')
-  const reading = uniform('reading'), phase = uniform('phase')
+  const gridX = uniform('gridX'),
+    invGrid = uniform('invGrid')
+  const texScale = uniform('texScale'),
+    texOffset = uniform('texOffset')
+  const scale = uniform('scale'),
+    portrait = uniform('portrait')
+  const reading = uniform('reading'),
+    phase = uniform('phase')
   gl.uniform2f(texScale, (cols - 1) / cols, (rows - 1) / rows)
-  gl.uniform2f(texOffset, .5 / cols, .5 / rows)
+  gl.uniform2f(texOffset, 0.5 / cols, 0.5 / rows)
 
   let values: number[] | undefined
   let count = 0
@@ -58,13 +70,15 @@ function renderer(node: HTMLCanvasElement) {
         return
       }
       const ratio = Math.min(2, devicePixelRatio, 3200 / w, 2400 / h)
-      const pw = Math.round(w * ratio), ph = Math.round(h * ratio)
+      const pw = Math.round(w * ratio),
+        ph = Math.round(h * ratio)
       if (node.width !== pw || node.height !== ph) {
         node.width = pw
         node.height = ph
         gl.viewport(0, 0, pw, ph)
       }
-      const x = Math.min(1500, Math.round(w * .92)), y = Math.min(430, Math.round(h * .48))
+      const x = Math.min(1500, Math.round(w * 0.92)),
+        y = Math.min(430, Math.round(h * 0.48))
       count = x * y
       gl.uniform1i(gridX, x)
       gl.uniform2f(invGrid, 1 / x, 1 / y)
@@ -74,11 +88,21 @@ function renderer(node: HTMLCanvasElement) {
     draw(frame: number, map: number[]) {
       if (!count) return
       if (map !== values) {
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, cols, rows, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(map))
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          0,
+          gl.R8,
+          cols,
+          rows,
+          0,
+          gl.RED,
+          gl.UNSIGNED_BYTE,
+          new Uint8Array(map),
+        )
         values = map
       }
       const point = log[frame]
-      gl.uniform1f(phase, Math.PI * 2 * frame / last)
+      gl.uniform1f(phase, (Math.PI * 2 * frame) / last)
       gl.uniform2f(reading, point.x / (cols - 1), point.y / (rows - 1))
       gl.clear(gl.COLOR_BUFFER_BIT)
       gl.drawArrays(gl.POINTS, 0, count)
@@ -94,7 +118,9 @@ export function SignalField() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const { map, getFrame, subscribe } = useSession()
   const mapRef = useRef(map)
-  mapRef.current = map
+  useEffect(() => {
+    mapRef.current = map
+  }, [map])
 
   useEffect(() => {
     const node = canvas.current!
@@ -134,5 +160,10 @@ export function SignalField() {
       field?.dispose()
     }
   }, [getFrame, subscribe])
-  return <div className={styles.landscape} aria-hidden="true"><canvas ref={canvas} /><i className={styles.scrim} data-scrim /></div>
+  return (
+    <div className={styles.landscape} aria-hidden="true">
+      <canvas ref={canvas} />
+      <i className={styles.scrim} data-scrim />
+    </div>
+  )
 }

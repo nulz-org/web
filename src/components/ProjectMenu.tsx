@@ -36,14 +36,25 @@ export function ProjectMenu({ current, surface = 'default' }: Props) {
     }
   }, [open])
 
-  return <details ref={ref} className={styles.menu} onToggle={e => setOpen(e.currentTarget.open)}>
-    <summary>Projects <Icon name="down" size={12} /></summary>
-    <div className={styles.dropdown} data-surface={surface} role="region" aria-label="Projects">
-      <a href={home} aria-current={current === undefined ? 'page' : undefined}>All</a>
-      {projects.map(project =>
-        <a key={project.slug} href={`/${project.slug}/`} aria-current={current === project.slug ? 'page' : undefined}>
-          {project.slug}
-        </a>)}
-    </div>
-  </details>
+  return (
+    <details ref={ref} className={styles.menu} onToggle={e => setOpen(e.currentTarget.open)}>
+      <summary>
+        Projects <Icon name="down" size={12} />
+      </summary>
+      <div className={styles.dropdown} data-surface={surface} role="region" aria-label="Projects">
+        <a href={home} aria-current={current === undefined ? 'page' : undefined}>
+          All
+        </a>
+        {projects.map(project => (
+          <a
+            key={project.slug}
+            href={`/${project.slug}/`}
+            aria-current={current === project.slug ? 'page' : undefined}
+          >
+            {project.slug}
+          </a>
+        ))}
+      </div>
+    </details>
+  )
 }

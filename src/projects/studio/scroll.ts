@@ -32,8 +32,8 @@ export function useScrollMotion(
         progress.style.transform = `scaleX(${clamp01(y / maxScroll).toFixed(4)})`
       }
       if (scrim) {
-        const dim = clamp01((y - vh * .04) / (vh * .91))
-        const nextOpacity = dim <= 0 ? '' : (dim * .42).toFixed(3)
+        const dim = clamp01((y - vh * 0.04) / (vh * 0.91))
+        const nextOpacity = dim <= 0 ? '' : (dim * 0.42).toFixed(3)
         if (scrim.style.opacity !== nextOpacity) scrim.style.opacity = nextOpacity
       }
     }
@@ -48,19 +48,19 @@ export function useScrollMotion(
         const rect = section.getBoundingClientRect()
         const live = rect.bottom > 0 && rect.top < vh
         section.toggleAttribute('data-live', live)
-        if (rect.top < vh * .92) section.setAttribute('data-seen', '')
+        if (rect.top < vh * 0.92) section.setAttribute('data-seen', '')
       }
     }
 
     const observer = new IntersectionObserver(
       entries => {
         for (const entry of entries) {
-          const live = entry.isIntersecting && entry.intersectionRatio >= .06
+          const live = entry.isIntersecting && entry.intersectionRatio >= 0.06
           entry.target.toggleAttribute('data-live', live)
           if (entry.isIntersecting) entry.target.setAttribute('data-seen', '')
         }
       },
-      { root: reel, threshold: [0, .06, .2] },
+      { root: reel, threshold: [0, 0.06, 0.2] },
     )
 
     for (const section of sections) observer.observe(section)

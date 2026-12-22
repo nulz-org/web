@@ -20,7 +20,7 @@
   padding: 0 21px;
   font: 600 12px/1 var(--font-mono);
   text-transform: uppercase;
-  letter-spacing: .14em;
+  letter-spacing: 0.14em;
   list-style: none;
   white-space: nowrap;
   box-shadow: var(--shadow-cta);
@@ -38,7 +38,7 @@
   color: var(--color-brand-tint);
   font-size: 11px;
   margin-left: auto;
-  letter-spacing: .025em;
+  letter-spacing: 0.025em;
   text-transform: none;
 }
 

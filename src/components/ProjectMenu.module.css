@@ -17,7 +17,7 @@
 }
 
 .menu summary svg {
-  transition: transform .18s ease;
+  transition: transform 0.18s ease;
 }
 
 .menu[open] summary svg {
@@ -46,10 +46,10 @@
   gap: 2px;
   font: 450 11px/1 var(--font-mono);
   text-transform: uppercase;
-  letter-spacing: .12em;
+  letter-spacing: 0.12em;
 }
 
-.dropdown[data-surface="studio"] {
+.dropdown[data-surface='studio'] {
   background: var(--color-surface-glass-dark);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -61,10 +61,12 @@
   align-items: center;
   justify-content: center;
   padding: 9px 16px;
-  padding-left: calc(16px + .12em);
+  padding-left: calc(16px + 0.12em);
   border-radius: 10px;
-  color: rgba(255, 255, 255, .52);
-  transition: color .18s ease, background .18s ease;
+  color: rgba(255, 255, 255, 0.52);
+  transition:
+    color 0.18s ease,
+    background 0.18s ease;
 }
 
 .dropdown a:hover {
@@ -72,7 +74,7 @@
   background: var(--color-hover-tint);
 }
 
-.dropdown a[aria-current="page"] {
+.dropdown a[aria-current='page'] {
   color: var(--color-white);
   background: var(--color-active-tint);
 }

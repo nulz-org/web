@@ -32,8 +32,8 @@
   --color-surface: #111318;
   --color-surface-hover: #14171e;
   --color-surface-popover: #0a1020;
-  --color-surface-glass: rgba(13, 15, 19, .45);
-  --color-surface-glass-dark: rgba(4, 6, 10, .26);
+  --color-surface-glass: rgba(13, 15, 19, 0.45);
+  --color-surface-glass-dark: rgba(4, 6, 10, 0.26);
 
   /* Text & foreground */
   --color-white: #ffffff;
@@ -50,13 +50,13 @@
 
   /* Borders & dividers */
   --color-rule: #b0c7ff29;
-  --color-border-subtle: rgba(255, 255, 255, .08);
+  --color-border-subtle: rgba(255, 255, 255, 0.08);
   --color-border-hairline: #ffffff12;
   --color-border-card: #ffffff14;
   --color-border-control: #ffffff17;
-  --color-highlight-inset: rgba(255, 255, 255, .06);
-  --color-hover-tint: rgba(255, 255, 255, .05);
-  --color-active-tint: rgba(255, 255, 255, .07);
+  --color-highlight-inset: rgba(255, 255, 255, 0.06);
+  --color-hover-tint: rgba(255, 255, 255, 0.05);
+  --color-active-tint: rgba(255, 255, 255, 0.07);
 
   /* Telemetry & status signals (brandbook) */
   --color-signal-rpm: #69a9ed;
@@ -134,7 +134,11 @@
   --gradient-brand-text: linear-gradient(108deg, #88c6ff 0%, #4479ff 52%, #1647db 100%);
   --gradient-heading-em: linear-gradient(108deg, #a2d1ff, #4a7eff 65%, #1d52e6);
   --gradient-cta: linear-gradient(106deg, var(--color-brand-cta-start), var(--color-brand));
-  --gradient-cta-hover: linear-gradient(106deg, var(--color-brand-cta-start-hover), var(--color-brand-hover));
+  --gradient-cta-hover: linear-gradient(
+    106deg,
+    var(--color-brand-cta-start-hover),
+    var(--color-brand-hover)
+  );
   --gradient-progress: linear-gradient(90deg, var(--color-brand), var(--color-brand-sky));
 
   /* Layout & geometry */
@@ -151,17 +155,17 @@
   --radius-pill: 999px;
 
   /* Shadows */
-  --shadow-dropdown: inset 0 1px 0 var(--color-highlight-inset), 0 12px 32px rgba(0, 0, 0, .25);
+  --shadow-dropdown: inset 0 1px 0 var(--color-highlight-inset), 0 12px 32px rgba(0, 0, 0, 0.25);
   --shadow-popover: 0 18px 55px #000b;
   --shadow-window: inset 0 1px 0 #ebeffb0d, 0 38px 86px -25px #000b, 0 0 0 5px #b4cbff04;
   --shadow-cta: inset 0 1px #ffffff12, 0 6px 32px var(--color-brand-glow-soft);
 
   /* Motion */
-  --ease-out: cubic-bezier(.16, 1, .3, 1);
-  --ease-resolve: cubic-bezier(.2, .68, .25, 1);
-  --ease-pointer: cubic-bezier(.45, 0, .2, 1);
-  --duration-fast: .16s;
-  --duration-base: .2s;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-resolve: cubic-bezier(0.2, 0.68, 0.25, 1);
+  --ease-pointer: cubic-bezier(0.45, 0, 0.2, 1);
+  --duration-fast: 0.16s;
+  --duration-base: 0.2s;
 
   /* Layers */
   --z-backdrop: -1;

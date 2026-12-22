@@ -1,25 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
 import { cols, interpolate, log, rows, speeds } from './replay'
-import { useSession } from './Session'
+import { useSession } from './sessionContext'
 
-const width = 860, height = 630
+const width = 860,
+  height = 630
 const tau = Math.PI * 2
-const X = cols - 1, Y = rows - 1
+const X = cols - 1,
+  Y = rows - 1
 const n = 6
-const nx = X * n + 1, ny = Y * n + 1
+const nx = X * n + 1,
+  ny = Y * n + 1
 const pillars = X * 5 + 1
-const uGrid = Float32Array.from({ length: nx }, (_, i) => (i / (X * n) - .5) * 590)
-const vGrid = Float32Array.from({ length: ny }, (_, j) => (j / (Y * n) - .5) * 484)
-const uFloor = Float32Array.from({ length: cols }, (_, x) => (x / X - .5) * 590)
-const vFloor = Float32Array.from({ length: rows }, (_, y) => (y / Y - .5) * 484)
-const uPillar = Float32Array.from({ length: pillars }, (_, i) => (i / (X * 5) - .5) * 590)
-const vPillar = Float32Array.from({ length: pillars }, (_, i) => (i / (X * 5) - .5) * 484)
-let prevX = new Float32Array(nx), prevY = new Float32Array(nx)
-let currX = new Float32Array(nx), currY = new Float32Array(nx)
-const pBaseX1 = new Float32Array(pillars), pBaseY1 = new Float32Array(pillars)
-const pTopX1 = new Float32Array(pillars), pTopY1 = new Float32Array(pillars)
-const pBaseX2 = new Float32Array(pillars), pBaseY2 = new Float32Array(pillars)
-const pTopX2 = new Float32Array(pillars), pTopY2 = new Float32Array(pillars)
+const uGrid = Float32Array.from({ length: nx }, (_, i) => (i / (X * n) - 0.5) * 590)
+const vGrid = Float32Array.from({ length: ny }, (_, j) => (j / (Y * n) - 0.5) * 484)
+const uFloor = Float32Array.from({ length: cols }, (_, x) => (x / X - 0.5) * 590)
+const vFloor = Float32Array.from({ length: rows }, (_, y) => (y / Y - 0.5) * 484)
+const uPillar = Float32Array.from({ length: pillars }, (_, i) => (i / (X * 5) - 0.5) * 590)
+const vPillar = Float32Array.from({ length: pillars }, (_, i) => (i / (X * 5) - 0.5) * 484)
+let prevX = new Float32Array(nx),
+  prevY = new Float32Array(nx)
+let currX = new Float32Array(nx),
+  currY = new Float32Array(nx)
+const pBaseX1 = new Float32Array(pillars),
+  pBaseY1 = new Float32Array(pillars)
+const pTopX1 = new Float32Array(pillars),
+  pTopY1 = new Float32Array(pillars)
+const pBaseX2 = new Float32Array(pillars),
+  pBaseY2 = new Float32Array(pillars)
+const pTopX2 = new Float32Array(pillars),
+  pTopY2 = new Float32Array(pillars)
 
 interface MapCache {
   surfaceZ: Float32Array
@@ -52,15 +61,22 @@ function getMapCache(map: number[]): MapCache {
   const pillarZ2 = new Float32Array(pillars)
   for (let i = 0; i < pillars; i++) {
     pillarZ1[i] = interpolate(map, i / 5, Y)
-    pillarZ2[i] = interpolate(map, X, i / 5 * Y / X)
+    pillarZ2[i] = interpolate(map, X, ((i / 5) * Y) / X)
   }
   cached = { surfaceZ, pillarZ1, pillarZ2, rowColors }
   mapCache.set(map, cached)
   return cached
 }
 
-function render(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, clientWidth: number, frame: number, map: number[], angle: number) {
-  const scale = Math.min(2, devicePixelRatio) * clientWidth / width
+function render(
+  canvas: HTMLCanvasElement,
+  c: CanvasRenderingContext2D,
+  clientWidth: number,
+  frame: number,
+  map: number[],
+  angle: number,
+) {
+  const scale = (Math.min(2, devicePixelRatio) * clientWidth) / width
   const pixels = Math.round(width * scale)
   if (!pixels) return
   if (canvas.width !== pixels) {
@@ -71,15 +87,17 @@ function render(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, clientWi
   c.clearRect(0, 0, width, height)
 
   const point = log[frame]
-  const phase = tau * frame / (log.length - 1)
-  const tilt = (angle + 5 * Math.sin(phase)) * Math.PI / 180
-  const dx = Math.cos(tilt), dy = Math.sin(tilt)
-  const dx41 = dx * .41, dy41 = dy * .41
+  const phase = (tau * frame) / (log.length - 1)
+  const tilt = ((angle + 5 * Math.sin(phase)) * Math.PI) / 180
+  const dx = Math.cos(tilt),
+    dy = Math.sin(tilt)
+  const dx41 = dx * 0.41,
+    dy41 = dy * 0.41
   const { surfaceZ, pillarZ1, pillarZ2, rowColors } = getMapCache(map)
 
-  const projX = (x: number, y: number) => 430 + ((x / X - .5) * 590) * dx - ((y / Y - .5) * 484) * dy
+  const projX = (x: number, y: number) => 430 + (x / X - 0.5) * 590 * dx - (y / Y - 0.5) * 484 * dy
   const projY = (x: number, y: number, z = 30) =>
-    431 + ((x / X - .5) * 590) * dy41 + ((y / Y - .5) * 484) * dx41 - (z - 30) * 4.3
+    431 + (x / X - 0.5) * 590 * dy41 + (y / Y - 0.5) * 484 * dx41 - (z - 30) * 4.3
 
   const hitZ = interpolate(map, point.x, point.y)
   const hitX = projX(point.x, point.y)
@@ -92,8 +110,10 @@ function render(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, clientWi
   c.fillStyle = '#90a3d0'
 
   // Floor grid in a single batched path.
-  const v0 = vFloor[0], vMax = vFloor[Y]
-  const u0 = uFloor[0], uMax = uFloor[X]
+  const v0 = vFloor[0],
+    vMax = vFloor[Y]
+  const u0 = uFloor[0],
+    uMax = uFloor[X]
   c.beginPath()
   for (let x = 0; x <= X; x++) {
     const u = uFloor[x]
@@ -115,7 +135,7 @@ function render(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, clientWi
   }
   for (let y = 0; y <= Y; y += 2) {
     const v = vFloor[y]
-    c.fillText((100 - y * 10) + '%', 430 + uMax * dx - v * dy + 27, 431 + uMax * dy41 + v * dx41 + 7)
+    c.fillText(100 - y * 10 + '%', 430 + uMax * dx - v * dy + 27, 431 + uMax * dy41 + v * dx41 + 7)
   }
   c.fillText('RPM', 12 + 430 + u0 * dx - vMax * dy, 431 + u0 * dy41 + vMax * dx41 + 52)
   c.fillText('LOAD', 430 + uMax * dx - v0 * dy + 23, 431 + uMax * dy41 + v0 * dx41 - 18)
@@ -156,16 +176,20 @@ function render(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, clientWi
   c.beginPath()
   for (let i = 0; i < pillars; i++) {
     if (i % 5 === 0) continue
-    c.moveTo(pBaseX1[i], pBaseY1[i]); c.lineTo(pTopX1[i], pTopY1[i])
-    c.moveTo(pBaseX2[i], pBaseY2[i]); c.lineTo(pTopX2[i], pTopY2[i])
+    c.moveTo(pBaseX1[i], pBaseY1[i])
+    c.lineTo(pTopX1[i], pTopY1[i])
+    c.moveTo(pBaseX2[i], pBaseY2[i])
+    c.lineTo(pTopX2[i], pTopY2[i])
   }
   c.strokeStyle = '#3660ff15'
   c.stroke()
 
   c.beginPath()
   for (let i = 0; i < pillars; i += 5) {
-    c.moveTo(pBaseX1[i], pBaseY1[i]); c.lineTo(pTopX1[i], pTopY1[i])
-    c.moveTo(pBaseX2[i], pBaseY2[i]); c.lineTo(pTopX2[i], pTopY2[i])
+    c.moveTo(pBaseX1[i], pBaseY1[i])
+    c.lineTo(pTopX1[i], pTopY1[i])
+    c.moveTo(pBaseX2[i], pBaseY2[i])
+    c.lineTo(pTopX2[i], pTopY2[i])
   }
   c.strokeStyle = '#537aff60'
   c.stroke()
@@ -173,7 +197,7 @@ function render(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, clientWi
   c.fillStyle = '#95b5ff99'
   const frameStep = frame / 90
   for (let i = 0; i < pillars; i++) {
-    const t = (i * .678 + frameStep) % 1
+    const t = (i * 0.678 + frameStep) % 1
     c.fillRect(pBaseX1[i], pBaseY1[i] - (pBaseY1[i] - pTopY1[i]) * t, 1.4, 1.4)
     c.fillRect(pBaseX2[i], pBaseY2[i] - (pBaseY2[i] - pTopY2[i]) * t, 1.4, 1.4)
   }
@@ -204,15 +228,17 @@ function render(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, clientWi
       c.beginPath()
       for (let i = 0; i < nx; i++) {
         if (i % n === 0) continue
-        c.moveTo(prevX[i], prevY[i]); c.lineTo(currX[i], currY[i])
+        c.moveTo(prevX[i], prevY[i])
+        c.lineTo(currX[i], currY[i])
       }
-      c.lineWidth = .7
+      c.lineWidth = 0.7
       c.strokeStyle = '#11152623'
       c.stroke()
 
       c.beginPath()
       for (let i = 0; i < nx; i += n) {
-        c.moveTo(prevX[i], prevY[i]); c.lineTo(currX[i], currY[i])
+        c.moveTo(prevX[i], prevY[i])
+        c.lineTo(currX[i], currY[i])
       }
       c.lineWidth = 1.25
       c.strokeStyle = '#192424ad'
@@ -221,7 +247,7 @@ function render(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, clientWi
     c.beginPath()
     c.moveTo(currX[0], currY[0])
     for (let i = 1; i < nx; i++) c.lineTo(currX[i], currY[i])
-    c.lineWidth = j % n ? .8 : 1.3
+    c.lineWidth = j % n ? 0.8 : 1.3
     c.strokeStyle = j % n ? '#14191920' : '#101526b3'
     c.stroke()
 
@@ -229,8 +255,12 @@ function render(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, clientWi
     for (let i = 0; i < nx; i += n) {
       c.fillRect(currX[i] - 1.3, currY[i] - 1.3, 2.6, 2.6)
     }
-    const tx = prevX; prevX = currX; currX = tx
-    const ty = prevY; prevY = currY; currY = ty
+    const tx = prevX
+    prevX = currX
+    currX = tx
+    const ty = prevY
+    prevY = currY
+    currY = ty
   }
 
   // Illuminate the active slice and leave a fading trail of measured positions.
@@ -242,12 +272,16 @@ function render(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, clientWi
 
   c.beginPath()
   for (let x = 0; x < cols; x++) {
-    const sx = projX(x, point.y), sy = projY(x, point.y, interpolate(map, x, point.y))
-    if (x === 0) c.moveTo(sx, sy); else c.lineTo(sx, sy)
+    const sx = projX(x, point.y),
+      sy = projY(x, point.y, interpolate(map, x, point.y))
+    if (x === 0) c.moveTo(sx, sy)
+    else c.lineTo(sx, sy)
   }
   for (let y = 0; y < rows; y++) {
-    const sx = projX(point.x, y), sy = projY(point.x, y, interpolate(map, point.x, y))
-    if (y === 0) c.moveTo(sx, sy); else c.lineTo(sx, sy)
+    const sx = projX(point.x, y),
+      sy = projY(point.x, y, interpolate(map, point.x, y))
+    if (y === 0) c.moveTo(sx, sy)
+    else c.lineTo(sx, sy)
   }
   c.lineWidth = 2
   c.strokeStyle = '#1647db'
@@ -255,7 +289,8 @@ function render(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, clientWi
 
   c.lineWidth = 5
   c.strokeStyle = '#1d54e8'
-  let nextX = hitX, nextY = hitY
+  let nextX = hitX,
+    nextY = hitY
   for (let i = 1; i <= 65; i++) {
     const s = log[(frame - i + log.length) % log.length]
     const px = projX(s.x, s.y)
@@ -304,8 +339,6 @@ export function Surface() {
   const drag = useRef<number | null>(null)
   const [angle, setAngle] = useState(32)
   const state = useRef({ visible: false, size: 0, angle: 32, map })
-  state.current.angle = angle
-  state.current.map = map
 
   useEffect(() => {
     const node = ref.current!
@@ -334,6 +367,8 @@ export function Surface() {
   }, [getFrame, subscribe])
 
   useEffect(() => {
+    state.current.angle = angle
+    state.current.map = map
     const node = ref.current
     const ctx = ctxRef.current
     if (node && ctx && state.current.visible && state.current.size) {
@@ -342,18 +377,32 @@ export function Surface() {
   }, [angle, map, getFrame])
 
   const rotate = (value: number) => setAngle(Math.max(12, Math.min(65, value)))
-  return <canvas ref={ref} width={width} height={height}
-    role="slider" tabIndex={0} aria-label="Rotate the VE map" aria-valuemin={12} aria-valuemax={65}
-    aria-valuenow={angle} aria-valuetext={`${Math.round(angle)} degrees`}
-    onKeyDown={e => {
-      if (e.key === 'ArrowLeft') rotate(angle - 3)
-      if (e.key === 'ArrowRight') rotate(angle + 3)
-    }}
-    onPointerDown={e => {
-      e.currentTarget.setPointerCapture(e.pointerId)
-      drag.current = e.clientX - angle * 5
-    }}
-    onPointerMove={e => { if (drag.current !== null) rotate((e.clientX - drag.current) / 5) }}
-    onLostPointerCapture={() => { drag.current = null }}
-  />
+  return (
+    <canvas
+      ref={ref}
+      width={width}
+      height={height}
+      role="slider"
+      tabIndex={0}
+      aria-label="Rotate the VE map"
+      aria-valuemin={12}
+      aria-valuemax={65}
+      aria-valuenow={angle}
+      aria-valuetext={`${Math.round(angle)} degrees`}
+      onKeyDown={e => {
+        if (e.key === 'ArrowLeft') rotate(angle - 3)
+        if (e.key === 'ArrowRight') rotate(angle + 3)
+      }}
+      onPointerDown={e => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        drag.current = e.clientX - angle * 5
+      }}
+      onPointerMove={e => {
+        if (drag.current !== null) rotate((e.clientX - drag.current) / 5)
+      }}
+      onLostPointerCapture={() => {
+        drag.current = null
+      }}
+    />
+  )
 }

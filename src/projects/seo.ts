@@ -43,7 +43,18 @@ function organizationNode(organizationUrl: string) {
 }
 
 export function homeSeo(
-  site: { name: string; title: string; description: string; icon: string; favicon32: string; appleIcon: string; ogImage: string; ogImageAlt: string; themeColor: string; keywords: string[] },
+  site: {
+    name: string
+    title: string
+    description: string
+    icon: string
+    favicon32: string
+    appleIcon: string
+    ogImage: string
+    ogImageAlt: string
+    themeColor: string
+    keywords: string[]
+  },
   projects: Project[],
   organizationUrl: string,
 ): PageSeo {
@@ -191,7 +202,14 @@ export function projectSeo(project: Project, organizationUrl: string): PageSeo {
   }
 }
 
-export function notFoundSeo(site: { icon: string; favicon32: string; appleIcon: string; ogImage: string; ogImageAlt: string; themeColor: string }): PageSeo {
+export function notFoundSeo(site: {
+  icon: string
+  favicon32: string
+  appleIcon: string
+  ogImage: string
+  ogImageAlt: string
+  themeColor: string
+}): PageSeo {
   return {
     path: '/404.html',
     title: 'Page not found · nulz',
