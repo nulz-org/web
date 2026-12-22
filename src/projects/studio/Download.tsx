@@ -12,7 +12,9 @@ export function Download() {
     fetchLatestRelease().then(latest => {
       if (active && latest) setRelease(latest)
     })
-    return () => { active = false }
+    return () => {
+      active = false
+    }
   }, [])
   useEffect(() => {
     const menu = ref.current!
@@ -51,17 +53,28 @@ export function Download() {
     }
   }, [])
 
-  return <details className={styles.download} ref={ref}>
-    <summary>
-      <Icon name="download" size={18} /> Download Studio{release && <span>v{release.version}</span>}
-      <Icon name="down" />
-    </summary>
-    <div className={styles.packages} ref={packagesRef}>
-      {release?.downloads.map(({ platform, arch, file, url }) =>
-        <a key={platform} href={url}><strong>{platform}</strong>{arch}<span>{file}</span><Icon name="download" /></a>)}
-      <div>
-        <a href={`${repository}/releases`} target="_blank" rel="noopener noreferrer">All releases <Icon name="external" size={13} /></a>
+  return (
+    <details className={styles.download} ref={ref}>
+      <summary>
+        <Icon name="download" size={18} /> Download Studio
+        {release && <span>v{release.version}</span>}
+        <Icon name="down" />
+      </summary>
+      <div className={styles.packages} ref={packagesRef}>
+        {release?.downloads.map(({ platform, arch, file, url }) => (
+          <a key={platform} href={url}>
+            <strong>{platform}</strong>
+            {arch}
+            <span>{file}</span>
+            <Icon name="download" />
+          </a>
+        ))}
+        <div>
+          <a href={`${repository}/releases`} target="_blank" rel="noopener noreferrer">
+            All releases <Icon name="external" size={13} />
+          </a>
+        </div>
       </div>
-    </div>
-  </details>
+    </details>
+  )
 }

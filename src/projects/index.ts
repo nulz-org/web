@@ -31,12 +31,14 @@ export const site = {
   name: 'nulz',
   logo: '/marks/nulz-night.svg',
   title: 'nulz · Open-source ECU tuning, telemetry & automotive tools',
-  description: 'Open-source automotive engineering tools: nulz studio for ECU calibration and telemetry, VQ firmware reverse engineering, calibration KB, and GT-R 08IT MFD.',
+  description:
+    'Open-source automotive engineering tools: nulz studio for ECU calibration and telemetry, VQ firmware reverse engineering, calibration KB, and GT-R 08IT MFD.',
   icon: '/nulz.svg',
   favicon32: '/icons/favicon-32.png',
   appleIcon: '/icons/apple-touch-icon.png',
   ogImage: '/og/home.png',
-  ogImageAlt: 'nulz – open-source ECU tuning, firmware reverse engineering, calibration knowledge base, and in-car MFD tooling',
+  ogImageAlt:
+    'nulz – open-source ECU tuning, firmware reverse engineering, calibration knowledge base, and in-car MFD tooling',
   themeColor: '#0d0f13',
   keywords: [
     'nulz',

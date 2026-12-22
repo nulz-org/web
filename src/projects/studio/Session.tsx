@@ -1,20 +1,14 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../../components/Icon'
 import { frequency, stock, wrap } from './replay'
+import {
+  playbackRate,
+  SessionContext,
+  useSession,
+  type FrameListener,
+  type SessionValue,
+} from './sessionContext'
 import styles from './Showcase.module.css'
-
-export const playbackRate = .75
-
-type FrameListener = (frame: number) => void
-
-interface SessionValue {
-  playing: boolean
-  seek: (to: number) => void
-  toggle: () => void
-  map: number[]
-  getFrame: () => number
-  subscribe: (listener: FrameListener) => () => void
-}
 
 function useSessionState(): SessionValue {
   const frameRef = useRef(127)
@@ -60,48 +54,45 @@ function useSessionState(): SessionValue {
     }
   }, [playing, emit])
 
-  const seek = useCallback((to: number) => {
-    setPlaying(false)
-    emit(to)
-  }, [emit])
+  const seek = useCallback(
+    (to: number) => {
+      setPlaying(false)
+      emit(to)
+    },
+    [emit],
+  )
 
   const toggle = useCallback(() => setPlaying(p => !p), [])
   const getFrame = useCallback(() => frameRef.current, [])
   const subscribe = useCallback((listener: FrameListener) => {
     listeners.current.add(listener)
-    return () => { listeners.current.delete(listener) }
+    return () => {
+      listeners.current.delete(listener)
+    }
   }, [])
 
-  return useMemo(() => ({ playing, seek, toggle, map: stock, getFrame, subscribe }), [playing, seek, toggle, getFrame, subscribe])
+  return useMemo(
+    () => ({ playing, seek, toggle, map: stock, getFrame, subscribe }),
+    [playing, seek, toggle, getFrame, subscribe],
+  )
 }
-
-const Context = createContext<SessionValue | null>(null)
 
 export function Session({ children }: { children: ReactNode }) {
-  return <Context.Provider value={useSessionState()}>{children}</Context.Provider>
-}
-
-export function useSession() {
-  const value = useContext(Context)
-  if (!value) throw Error('Missing Studio session')
-  return value
-}
-
-export function useSessionFrame(active = true) {
-  const { getFrame, subscribe } = useSession()
-  const [frame, setFrame] = useState(getFrame)
-  useEffect(() => {
-    if (!active) return
-    setFrame(getFrame())
-    return subscribe(setFrame)
-  }, [active, getFrame, subscribe])
-  return frame
+  return <SessionContext.Provider value={useSessionState()}>{children}</SessionContext.Provider>
 }
 
 export function Playback() {
   const { playing, toggle } = useSession()
   const label = playing ? 'Pause playback' : 'Resume playback'
-  return <button className={styles.playback} data-part="playback" onClick={toggle} aria-label={label} title={label}>
-    <Icon name={playing ? 'pause' : 'play'} size={14} />
-  </button>
+  return (
+    <button
+      className={styles.playback}
+      data-part="playback"
+      onClick={toggle}
+      aria-label={label}
+      title={label}
+    >
+      <Icon name={playing ? 'pause' : 'play'} size={14} />
+    </button>
+  )
 }

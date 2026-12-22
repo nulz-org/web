@@ -28,11 +28,14 @@ interface GitHubRelease {
 export function parseRelease(releases: unknown): ReleaseInfo | undefined {
   if (!Array.isArray(releases)) return
   for (const item of releases as GitHubRelease[]) {
-    if (!item || item.draft || typeof item.tag_name !== 'string' || !Array.isArray(item.assets)) continue
+    if (!item || item.draft || typeof item.tag_name !== 'string' || !Array.isArray(item.assets))
+      continue
     const tag = item.tag_name.trim().replace(/^v/i, '')
     if (!tag) continue
     const valid = (a: GitHubAsset) =>
-      typeof a.name === 'string' && typeof a.browser_download_url === 'string' && a.browser_download_url.startsWith(releaseDownloadPrefix)
+      typeof a.name === 'string' &&
+      typeof a.browser_download_url === 'string' &&
+      a.browser_download_url.startsWith(releaseDownloadPrefix)
     const mac = item.assets.find(a => valid(a) && /macos.*\.zip$/i.test(a.name!))
     const win = item.assets.find(a => valid(a) && /windows.*\.exe$/i.test(a.name!))
     if (!mac || !win) continue
@@ -57,7 +60,12 @@ export function fetchLatestRelease(): Promise<ReleaseInfo | undefined> {
       const cached = sessionStorage.getItem(cacheKey)
       if (cached) {
         const parsed = JSON.parse(cached) as { at?: number; release?: ReleaseInfo }
-        if (parsed.at && Date.now() - parsed.at < cacheTtlMs && parsed.release?.version && parsed.release.downloads?.length) {
+        if (
+          parsed.at &&
+          Date.now() - parsed.at < cacheTtlMs &&
+          parsed.release?.version &&
+          parsed.release.downloads?.length
+        ) {
           return parsed.release
         }
       }
@@ -65,7 +73,9 @@ export function fetchLatestRelease(): Promise<ReleaseInfo | undefined> {
       // Ignore storage errors (private mode / SSR).
     }
     try {
-      const response = await fetch(releasesApi, { headers: { Accept: 'application/vnd.github+json' } })
+      const response = await fetch(releasesApi, {
+        headers: { Accept: 'application/vnd.github+json' },
+      })
       if (!response.ok) return
       const release = parseRelease(await response.json())
       if (release) {
@@ -86,14 +96,17 @@ export function fetchLatestRelease(): Promise<ReleaseInfo | undefined> {
 export const studio = {
   slug: 'studio',
   name: 'nulz studio',
-  summary: 'Record and replay ECU telemetry, compare ROM maps, and flash supported control units in one desktop app for macOS and Windows.',
+  summary:
+    'Record and replay ECU telemetry, compare ROM maps, and flash supported control units in one desktop app for macOS and Windows.',
   title: 'nulz studio · Free ECU tuning, flashing & telemetry app',
-  description: 'Free, extensible desktop app for editing ECU calibrations, live tuning, flashing ECUs, and recording and exploring CAN/UDS logs on macOS and Windows.',
+  description:
+    'Free, extensible desktop app for editing ECU calibrations, live tuning, flashing ECUs, and recording and exploring CAN/UDS logs on macOS and Windows.',
   icon: '/studio.svg',
   favicon32: '/icons/studio-favicon-32.png',
   appleIcon: '/icons/studio-apple-touch-icon.png',
   ogImage: '/og/studio.png',
-  ogImageAlt: 'nulz studio – free, extensible, universal tool for editing calibrations, flashing ECUs, and recording and exploring logs',
+  ogImageAlt:
+    'nulz studio – free, extensible, universal tool for editing calibrations, flashing ECUs, and recording and exploring logs',
   themeColor: '#030407',
   keywords: [
     'nulz studio',

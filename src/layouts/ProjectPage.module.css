@@ -71,7 +71,7 @@
   color: var(--color-text-nav);
   font: 450 11px/1 var(--font-mono);
   text-transform: uppercase;
-  letter-spacing: .1em;
+  letter-spacing: 0.1em;
 }
 
 .masthead nav > a,
@@ -97,12 +97,12 @@
   top: 50%;
   transform: translateY(-50%);
   display: grid;
-  transition: opacity .4s;
+  transition: opacity 0.4s;
   font: 10px var(--font-mono);
   color: var(--color-text-muted);
 }
 
-.index[data-visible="false"]:not(:focus-within) {
+.index[data-visible='false']:not(:focus-within) {
   opacity: 0;
   pointer-events: none;
 }
@@ -111,7 +111,9 @@
   border-left: 1px solid #819bfa38;
   padding: 9px 11px;
   position: relative;
-  text-shadow: 0 0 4px #000, 0 1px 3px #000;
+  text-shadow:
+    0 0 4px #000,
+    0 1px 3px #000;
 }
 
 .index a[aria-current] {
@@ -168,14 +170,14 @@
   padding: clamp(98px, 11.8svh, 170px) 0 clamp(48px, 8svh, 100px);
 }
 
-.chapter[data-chapter="start"] {
+.chapter[data-chapter='start'] {
   min-height: 82svh;
   display: flex;
   flex-direction: column;
   justify-content: center;
 }
 
-.chapter[data-chapter="start"] .intro {
+.chapter[data-chapter='start'] .intro {
   margin-bottom: 0;
 }
 
@@ -191,7 +193,7 @@
   justify-content: center;
   font: 10px var(--font-mono);
   text-transform: uppercase;
-  letter-spacing: .15em;
+  letter-spacing: 0.15em;
   color: var(--color-text-quiet);
   gap: 10px;
 }
@@ -213,7 +215,7 @@
   font-size: clamp(38px, min(3.5vw, 5.55svh), 56px);
   font-weight: 500;
   line-height: 1.04;
-  letter-spacing: -.052em;
+  letter-spacing: -0.052em;
   text-wrap: balance;
   margin-top: 20px;
 }
@@ -231,7 +233,7 @@
   margin: 17px auto 0;
   font-size: clamp(16px, 1.17vw, 18px);
   line-height: 1.55;
-  letter-spacing: -.012em;
+  letter-spacing: -0.012em;
   color: var(--color-text-secondary);
   text-wrap: balance;
 }
@@ -253,7 +255,7 @@
 .footer > a:first-child {
   margin-right: auto;
   font-size: 25px;
-  letter-spacing: -.055em;
+  letter-spacing: -0.055em;
   font-weight: 800;
   color: var(--color-white);
 }
@@ -284,12 +286,13 @@
 @media (prefers-reduced-motion: no-preference) {
   .root[data-motion] .chapter .intro,
   .root[data-motion] .chapter [data-reveal] {
-    transition: opacity .72s var(--ease-out),
-      transform .82s var(--ease-out),
-      filter .72s var(--ease-out);
+    transition:
+      opacity 0.72s var(--ease-out),
+      transform 0.82s var(--ease-out),
+      filter 0.72s var(--ease-out);
   }
   .root[data-motion] .chapter [data-reveal] {
-    transition-delay: .08s;
+    transition-delay: 0.08s;
   }
   .root[data-motion] .chapter:not([data-seen]) .intro {
     opacity: 0;
@@ -298,7 +301,7 @@
   }
   .root[data-motion] .chapter:not([data-seen]) [data-reveal] {
     opacity: 0;
-    transform: translateY(28px) scale(.975);
+    transform: translateY(28px) scale(0.975);
   }
   .root[data-motion] section:not([data-live]) *,
   .root[data-motion] section:not([data-live]) ::before,

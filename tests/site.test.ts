@@ -5,10 +5,29 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import Home from '../src/pages/Home'
 import { home, organization, projects, resolveProject, site } from '../src/projects'
-import { absoluteUrl, homeSeo, notFoundSeo, projectSeo, serializeJsonLd, siteOrigin } from '../src/projects/seo'
+import {
+  absoluteUrl,
+  homeSeo,
+  notFoundSeo,
+  projectSeo,
+  serializeJsonLd,
+  siteOrigin,
+} from '../src/projects/seo'
 import { parseRelease, repository } from '../src/projects/studio/product'
 import { edits, flashSize, flashState, phases } from '../src/projects/studio/flash'
-import { cell, cols, correlate, interpolate, last, loads, log, sample, speeds, stock, wrap } from '../src/projects/studio/replay'
+import {
+  cell,
+  cols,
+  correlate,
+  interpolate,
+  last,
+  loads,
+  log,
+  sample,
+  speeds,
+  stock,
+  wrap,
+} from '../src/projects/studio/replay'
 
 function assertLinkTargets(html: string) {
   for (const [tag, href] of html.matchAll(/<a\b[^>]*\bhref="([^"]+)"[^>]*>/g)) {
@@ -27,7 +46,10 @@ test('the root renders the project router and slugs are unique', () => {
   assert.equal(home, '/')
   assert.ok(existsSync('public' + site.icon))
   assert.ok(existsSync('public' + site.logo))
-  assert.deepEqual(projects.map(p => p.slug), ['studio', 'vq', 'kb', '08it'])
+  assert.deepEqual(
+    projects.map(p => p.slug),
+    ['studio', 'vq', 'kb', '08it'],
+  )
   assert.equal(resolveProject('/missing/project/'), undefined)
   assert.equal(new Set(projects.map(p => p.slug)).size, projects.length)
   const html = renderToString(createElement(Home))
@@ -68,26 +90,69 @@ for (const project of projects) {
 test('parseRelease selects the latest non-draft release with both desktop installers', () => {
   const prefix = `${repository}/releases/download/`
   const parsed = parseRelease([
-    { draft: true, tag_name: 'v1.0.0-rc.7', assets: [
-      { name: 'nulz-v1.0.0-rc.7-macos-arm64.zip', browser_download_url: `${prefix}v1.0.0-rc.7/nulz-v1.0.0-rc.7-macos-arm64.zip` },
-      { name: 'nulz-v1.0.0-rc.7-windows-x64-setup.exe', browser_download_url: `${prefix}v1.0.0-rc.7/nulz-v1.0.0-rc.7-windows-x64-setup.exe` },
-    ] },
-    { draft: false, tag_name: 'v1.0.0-rc.6', assets: [
-      { name: 'nulz-v1.0.0-rc.6-macos-arm64.zip', browser_download_url: `${prefix}v1.0.0-rc.6/nulz-v1.0.0-rc.6-macos-arm64.zip` },
-    ] },
-    { draft: false, tag_name: 'v1.0.0-rc.5', assets: [
-      { name: 'nulz-v1.0.0-rc.5-macos-arm64.zip', browser_download_url: `${prefix}v1.0.0-rc.5/nulz-v1.0.0-rc.5-macos-arm64.zip` },
-      { name: 'nulz-v1.0.0-rc.5-windows-x64-setup.exe', browser_download_url: `${prefix}v1.0.0-rc.5/nulz-v1.0.0-rc.5-windows-x64-setup.exe` },
-    ] },
+    {
+      draft: true,
+      tag_name: 'v1.0.0-rc.7',
+      assets: [
+        {
+          name: 'nulz-v1.0.0-rc.7-macos-arm64.zip',
+          browser_download_url: `${prefix}v1.0.0-rc.7/nulz-v1.0.0-rc.7-macos-arm64.zip`,
+        },
+        {
+          name: 'nulz-v1.0.0-rc.7-windows-x64-setup.exe',
+          browser_download_url: `${prefix}v1.0.0-rc.7/nulz-v1.0.0-rc.7-windows-x64-setup.exe`,
+        },
+      ],
+    },
+    {
+      draft: false,
+      tag_name: 'v1.0.0-rc.6',
+      assets: [
+        {
+          name: 'nulz-v1.0.0-rc.6-macos-arm64.zip',
+          browser_download_url: `${prefix}v1.0.0-rc.6/nulz-v1.0.0-rc.6-macos-arm64.zip`,
+        },
+      ],
+    },
+    {
+      draft: false,
+      tag_name: 'v1.0.0-rc.5',
+      assets: [
+        {
+          name: 'nulz-v1.0.0-rc.5-macos-arm64.zip',
+          browser_download_url: `${prefix}v1.0.0-rc.5/nulz-v1.0.0-rc.5-macos-arm64.zip`,
+        },
+        {
+          name: 'nulz-v1.0.0-rc.5-windows-x64-setup.exe',
+          browser_download_url: `${prefix}v1.0.0-rc.5/nulz-v1.0.0-rc.5-windows-x64-setup.exe`,
+        },
+      ],
+    },
   ])
   assert.equal(parsed?.version, '1.0.0-rc.5')
-  assert.deepEqual(parsed?.downloads.map(d => d.platform), ['macOS', 'Windows'])
-  assert.equal(parseRelease([
-    { draft: false, tag_name: 'v9.9.9', assets: [
-      { name: 'nulz-v9.9.9-macos-arm64.zip', browser_download_url: 'https://evil.example/a.zip' },
-      { name: 'nulz-v9.9.9-windows-x64-setup.exe', browser_download_url: 'https://evil.example/a.exe' },
-    ] },
-  ]), undefined)
+  assert.deepEqual(
+    parsed?.downloads.map(d => d.platform),
+    ['macOS', 'Windows'],
+  )
+  assert.equal(
+    parseRelease([
+      {
+        draft: false,
+        tag_name: 'v9.9.9',
+        assets: [
+          {
+            name: 'nulz-v9.9.9-macos-arm64.zip',
+            browser_download_url: 'https://evil.example/a.zip',
+          },
+          {
+            name: 'nulz-v9.9.9-windows-x64-setup.exe',
+            browser_download_url: 'https://evil.example/a.exe',
+          },
+        ],
+      },
+    ]),
+    undefined,
+  )
 })
 
 test('the highlighted map cell follows both channels across the whole recording', () => {
@@ -106,7 +171,10 @@ test('the highlighted map cell follows both channels across the whole recording'
 test('a live window spanning the loop boundary counts each sample once', () => {
   const cells = correlate(-150, 30)
   const frames = [...log.slice(-150), ...log.slice(0, 31)]
-  assert.equal(cells.reduce((count, s) => count + s.hits, 0), frames.length)
+  assert.equal(
+    cells.reduce((count, s) => count + s.hits, 0),
+    frames.length,
+  )
   cells.forEach((stats, index) => {
     const matches = frames.filter(s => s.cell === index)
     assert.equal(stats.hits, matches.length)
@@ -122,17 +190,19 @@ test('a live window spanning the loop boundary counts each sample once', () => {
 })
 
 test('replay wraps the trace and keeps the reduced playback rate', async () => {
-  const { playbackRate } = await import('../src/projects/studio/Session')
-  assert.equal(playbackRate, .75)
+  const { playbackRate } = await import('../src/projects/studio/sessionContext')
+  assert.equal(playbackRate, 0.75)
   assert.equal(wrap(last + 1), 0)
   assert.equal(wrap(last + 4), 3)
   assert.equal(wrap(-1), last)
 })
 
 test('the surface and the editor share values and interpolate between breakpoints', () => {
-  stock.forEach((value, i) => assert.equal(interpolate(stock, i % cols, Math.floor(i / cols)), value))
+  stock.forEach((value, i) =>
+    assert.equal(interpolate(stock, i % cols, Math.floor(i / cols)), value),
+  )
   const edited = stock.with(0, stock[0] + 4)
-  assert.equal(interpolate(edited, .5, .5), interpolate(stock, .5, .5) + 1)
+  assert.equal(interpolate(edited, 0.5, 0.5), interpolate(stock, 0.5, 0.5) + 1)
   assert.equal(interpolate(edited, 1, 1), stock[cols + 1])
 })
 
@@ -140,9 +210,15 @@ test('the throttle filter includes the threshold and returns only matching sampl
   for (const threshold of [0, 60, 80, 100]) {
     const stats = correlate(0, last, threshold)
     const expected = log.filter(s => s.throttle >= threshold)
-    assert.equal(stats.reduce((sum, s) => sum + s.hits, 0), expected.length)
+    assert.equal(
+      stats.reduce((sum, s) => sum + s.hits, 0),
+      expected.length,
+    )
     for (const [index, s] of stats.entries()) {
-      assert.equal(s.first, log.findIndex(e => e.cell === index && e.throttle >= threshold))
+      assert.equal(
+        s.first,
+        log.findIndex(e => e.cell === index && e.throttle >= threshold),
+      )
     }
   }
 })
@@ -150,7 +226,16 @@ test('the throttle filter includes the threshold and returns only matching sampl
 test('Studio shows the workbench before the feature demos and keeps playback in the app', async () => {
   const { default: Studio } = await import('../src/projects/studio/Studio')
   const html = renderToString(createElement(Studio))
-  const order = ['workspace', 'flashing', 'live', 'layouts', 'assistant', 'adapters', 'overview', 'start']
+  const order = [
+    'workspace',
+    'flashing',
+    'live',
+    'layouts',
+    'assistant',
+    'adapters',
+    'overview',
+    'start',
+  ]
   const offsets = order.map(id => html.indexOf('id="' + id + '"'))
   assert.ok(offsets.every((position, i) => position > (offsets[i - 1] ?? -1)))
   assert.doesNotMatch(html.slice(0, offsets[0]), /data-part="playback"|class="stream"/)
@@ -160,8 +245,18 @@ test('Studio shows the workbench before the feature demos and keeps playback in 
 test('the simulated flash backs up after confirmation and verifies after all writes', () => {
   assert.equal(new Set(edits).size, edits.length)
   assert.ok(edits.every(i => i >= 0 && i < flashSize))
-  assert.deepEqual(phases.map(([, label]) => label),
-    ['Identify ECU', 'Preflight', 'Confirmation', 'Read ROM', 'Write ROM', 'Verify ECU', 'Verified'])
+  assert.deepEqual(
+    phases.map(([, label]) => label),
+    [
+      'Identify ECU',
+      'Preflight',
+      'Confirmation',
+      'Read ROM',
+      'Write ROM',
+      'Verify ECU',
+      'Verified',
+    ],
+  )
   let previous = flashState(0)
   for (let tick = 0; tick <= phases[6][0]; tick++) {
     const state = flashState(tick)
@@ -181,14 +276,28 @@ test('the assistant can trace the throttle lift to the visited map cells', () =>
   const end = log.findIndex(s => s.time === 6.8)
   const visited = correlate(start, end).filter(s => s.hits > 0)
   assert.equal(visited.length, 8)
-  assert.equal(visited.reduce((sum, s) => sum + s.hits, 0), 10)
+  assert.equal(
+    visited.reduce((sum, s) => sum + s.hits, 0),
+    10,
+  )
   assert.ok(log[start].throttle > log[end].throttle && log[start].load > log[end].load)
 })
 
 test('all adapter types are selectable and their models are visible', async () => {
   const { Adapters } = await import('../src/projects/studio/Overview')
   const html = renderToString(createElement(Adapters))
-  for (const name of ['CANable', 'PCAN-USB', 'Scanmatik', 'OpenPort', 'J2534', 'Mongoose', 'Kvaser', 'SocketCAN', 'SLCAN', 'K-Line']) {
+  for (const name of [
+    'CANable',
+    'PCAN-USB',
+    'Scanmatik',
+    'OpenPort',
+    'J2534',
+    'Mongoose',
+    'Kvaser',
+    'SocketCAN',
+    'SLCAN',
+    'K-Line',
+  ]) {
     assert.ok(html.includes(name), name)
   }
   assert.doesNotMatch(html, /Windows|macOS|Linux/)
@@ -197,7 +306,8 @@ test('all adapter types are selectable and their models are visible', async () =
 })
 
 test('the spark advance display tracks the active cells and changes only after RAM sync', async () => {
-  const { timingMap, revision, run, region, syncTick } = await import('../src/projects/studio/timing')
+  const { timingMap, revision, run, region, syncTick } =
+    await import('../src/projects/studio/timing')
   assert.equal(region.length, 6)
   timingMap.forEach((v, i) => assert.equal(revision[i], v + (region.includes(i) ? 2 : 0)))
   run.forEach(({ x, y, angle }, t) => {
@@ -253,17 +363,27 @@ test('SEO assets, manifest, CNAME, and structured data definitions are complete'
   const homeMeta = homeSeo(site, projects, organization)
   assert.equal(homeMeta.canonical, `${siteOrigin}/`)
   const homeGraph = (homeMeta.jsonLd?.['@graph'] ?? []) as Array<Record<string, unknown>>
-  assert.deepEqual(homeGraph.map(n => n['@type']), ['Organization', 'WebSite', 'CollectionPage'])
+  assert.deepEqual(
+    homeGraph.map(n => n['@type']),
+    ['Organization', 'WebSite', 'CollectionPage'],
+  )
 
   for (const project of projects) {
-    for (const file of [`public${project.favicon32}`, `public${project.appleIcon}`, `public${project.ogImage}`]) {
+    for (const file of [
+      `public${project.favicon32}`,
+      `public${project.appleIcon}`,
+      `public${project.ogImage}`,
+    ]) {
       assert.ok(existsSync(file), file)
     }
     const meta = projectSeo(project, organization)
     assert.equal(meta.canonical, absoluteUrl(`/${project.slug}/`))
     const graph = (meta.jsonLd?.['@graph'] ?? []) as Array<Record<string, unknown>>
     const expectedType = project.slug === 'studio' ? 'SoftwareApplication' : 'SoftwareSourceCode'
-    assert.deepEqual(graph.map(n => n['@type']), ['Organization', expectedType, 'BreadcrumbList'])
+    assert.deepEqual(
+      graph.map(n => n['@type']),
+      ['Organization', expectedType, 'BreadcrumbList'],
+    )
   }
 
   const missing = notFoundSeo(site)
@@ -275,7 +395,12 @@ test('SEO assets, manifest, CNAME, and structured data definitions are complete'
 test('prerendered output contains full SEO metadata, JSON-LD, sitemap, robots, and 404', () => {
   if (!existsSync('dist/index.html')) return
   const routes = [
-    { file: 'dist/index.html', url: `${siteOrigin}/`, ogImage: absoluteUrl(site.ogImage), type: 'WebSite' },
+    {
+      file: 'dist/index.html',
+      url: `${siteOrigin}/`,
+      ogImage: absoluteUrl(site.ogImage),
+      type: 'WebSite',
+    },
     ...projects.map(project => ({
       file: `dist/${project.slug}/index.html`,
       url: absoluteUrl(`/${project.slug}/`),
@@ -297,9 +422,15 @@ test('prerendered output contains full SEO metadata, JSON-LD, sitemap, robots, a
     assert.ok(html.includes('<link rel="apple-touch-icon"'), route.file)
     const ldMatch = html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)
     assert.ok(ldMatch, route.file)
-    const ld = JSON.parse(ldMatch[1]) as { '@context': string; '@graph': Array<{ '@type': string }> }
+    const ld = JSON.parse(ldMatch[1]) as {
+      '@context': string
+      '@graph': Array<{ '@type': string }>
+    }
     assert.equal(ld['@context'], 'https://schema.org')
-    assert.ok(ld['@graph'].some(node => node['@type'] === route.type), route.file)
+    assert.ok(
+      ld['@graph'].some(node => node['@type'] === route.type),
+      route.file,
+    )
   }
 
   const notFoundHtml = readFileSync('dist/404.html', 'utf8')
@@ -316,14 +447,21 @@ test('prerendered output contains full SEO metadata, JSON-LD, sitemap, robots, a
 
   const homeHtml = readFileSync('dist/index.html', 'utf8')
   const studioHtml = readFileSync('dist/studio/index.html', 'utf8')
-  const cssLinks = (html: string) => Array.from(html.matchAll(/<link[^>]+rel="stylesheet"[^>]*href="([^"]+)"/g), m => m[1])
+  const cssLinks = (html: string) =>
+    Array.from(html.matchAll(/<link[^>]+rel="stylesheet"[^>]*href="([^"]+)"/g), m => m[1])
   const homeCss = cssLinks(homeHtml)
   const studioCss = cssLinks(studioHtml)
   assert.ok(homeCss.length >= 1)
   assert.ok(studioCss.length > homeCss.length, 'studio should load its own split stylesheet')
-  assert.ok(!homeCss.some(href => href.toLowerCase().includes('studio')), 'home should not load studio CSS')
+  assert.ok(
+    !homeCss.some(href => href.toLowerCase().includes('studio')),
+    'home should not load studio CSS',
+  )
   const studioCssContent = studioCss.map(href => readFileSync(`dist${href}`, 'utf8')).join('\n')
   const heroClass = studioHtml.match(/<section class="([^"]+)" data-section="hero"/)?.[1]
   assert.ok(heroClass, 'hero class should exist in prerendered HTML')
-  assert.ok(studioCssContent.includes(`.${heroClass}`), 'SSR CSS module hash must match bundled CSS')
+  assert.ok(
+    studioCssContent.includes(`.${heroClass}`),
+    'SSR CSS module hash must match bundled CSS',
+  )
 })
