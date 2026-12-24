@@ -224,7 +224,7 @@ export function TimePlot({ frame, ids, title }: { frame: number; ids: number[]; 
 export function Bars({ frame, ids = [1, 2, 3] }: { frame: number; ids?: number[] }) {
   return (
     <div className={styles.bars}>
-      <Title>Combined bars</Title>
+      <Title>Bar gauges</Title>
       {ids
         .map(id => channels[id])
         .map(c => (

@@ -13,7 +13,8 @@ import {
   serializeJsonLd,
   siteOrigin,
 } from '../src/projects/seo'
-import { parseRelease, repository } from '../src/projects/studio/product'
+import { repository } from '../src/projects/studio/product'
+import { downloadOptions, parseRelease } from '../src/projects/studio/releases'
 import { edits, flashSize, flashState, phases } from '../src/projects/studio/flash'
 import {
   cell,
@@ -87,6 +88,21 @@ for (const project of projects) {
   })
 }
 
+test('download options prioritize desktop platforms and leave Linux unavailable', () => {
+  const downloads = ['macOS', 'Windows'].map(platform => ({
+    platform,
+    arch: '',
+    url: 'https://example.com',
+  }))
+  const order = (ua: string) => downloadOptions(downloads, ua).map(option => option.platform)
+  assert.deepEqual(order('Windows NT 10.0'), ['Windows', 'macOS', 'Linux'])
+  assert.deepEqual(order('X11; Linux x86_64'), ['Linux', 'macOS', 'Windows'])
+  for (const ua of ['Macintosh', 'Linux; Android 14', 'unknown']) {
+    assert.deepEqual(order(ua), ['macOS', 'Windows', 'Linux'])
+  }
+  assert.deepEqual(downloadOptions(downloads, 'Linux')[0], { platform: 'Linux' })
+})
+
 test('parseRelease selects the latest non-draft release with both desktop installers', () => {
   const prefix = `${repository}/releases/download/`
   const parsed = parseRelease([
@@ -153,6 +169,26 @@ test('parseRelease selects the latest non-draft release with both desktop instal
     ]),
     undefined,
   )
+})
+
+test('release selection skips malformed assets and never relabels a different build', () => {
+  const asset = (suffix: string, tag = 'v2') => {
+    const name = `nulz-${tag}-${suffix}`
+    return { name, browser_download_url: `${repository}/releases/download/${tag}/${name}` }
+  }
+  const win = asset('windows-x64-setup.exe')
+  const mac = asset('macos-arm64.zip')
+  const assets = [null, asset('macos-x64.zip'), asset('windows-arm64-setup.exe'), mac, win]
+  const release = parseRelease([{ tag_name: 'v2', assets }])
+  assert.deepEqual(
+    release?.downloads.map(d => d.url),
+    [mac.browser_download_url, win.browser_download_url],
+  )
+  const mismatch = {
+    ...win,
+    browser_download_url: asset('windows-x64-setup.exe', 'v1').browser_download_url,
+  }
+  assert.equal(parseRelease([{ tag_name: 'v2', assets: [mac, mismatch] }]), undefined)
 })
 
 test('the highlighted map cell follows both channels across the whole recording', () => {
@@ -316,7 +352,7 @@ test('the spark advance display tracks the active cells and changes only after R
   })
 })
 
-test('the hero download button omits version until GitHub resolves and the CAN demo starts inactive', async () => {
+test('the hero download button has no version and the CAN demo starts inactive', async () => {
   const { default: Studio } = await import('../src/projects/studio/Studio')
   const html = renderToString(createElement(Studio))
   const hero = html.slice(html.indexOf('data-section="hero"'), html.indexOf('id="workspace"'))
@@ -324,8 +360,9 @@ test('the hero download button omits version until GitHub resolves and the CAN d
   assert.match(summary, /Download Studio/)
   assert.doesNotMatch(summary, /<span>/)
   assert.ok(hero.includes(`${repository}/releases`))
+  assert.doesNotMatch(hero, /Loading downloads/)
   assert.doesNotMatch(hero, /SHA256SUMS|>Demo<|class="release"/)
-  assert.match(html, /Control via CAN/)
+  assert.match(html, /Send a CAN frame/)
   assert.doesNotMatch(html, /data-on="true"|macOS &amp; Windows|<animateMotion/)
 })
 

@@ -144,7 +144,7 @@ export function projectSeo(project: Project, organizationUrl: string): PageSeo {
           'ROM map editing and 3D surface comparison',
           'CAN, UDS, J2534, and K-Line telemetry logging and replay',
           'Customizable dashboards, gauges, and plots',
-          'Built-in MCP server for AI assistants',
+          'Built-in AI agent and MCP server',
           'Extensible ECU plugin architecture',
         ],
         publisher: { '@id': `${siteOrigin}/#organization` },
@@ -213,7 +213,7 @@ export function notFoundSeo(site: {
   return {
     path: '/404.html',
     title: 'Page not found · nulz',
-    description: 'The requested nulz route does not exist.',
+    description: 'This page doesn’t exist.',
     icon: site.icon,
     favicon32: site.favicon32,
     appleIcon: site.appleIcon,

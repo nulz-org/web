@@ -91,7 +91,7 @@ export function Flash() {
             </div>
             {confirm && (
               <div className={styles.confirmation}>
-                <b>Confirm Write ROM</b>
+                <b>Confirm ROM write</b>
                 <p>calibration_rev2.bin · 12 changed blocks</p>
                 <div>
                   Operator confirmation <strong>{t > 42 ? 'Confirmed' : 'Required'}</strong>

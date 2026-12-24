@@ -11,6 +11,7 @@
 }
 
 .download summary {
+  justify-content: center;
   height: 52px;
   border: 1px solid var(--color-brand-border);
   background: var(--gradient-cta);
@@ -32,22 +33,6 @@
 
 .download summary:hover {
   background: var(--gradient-cta-hover);
-}
-
-.download summary span {
-  color: var(--color-brand-tint);
-  font-size: 11px;
-  margin-left: auto;
-  letter-spacing: 0.025em;
-  text-transform: none;
-}
-
-.download summary svg:last-child {
-  margin-left: auto;
-}
-
-.download summary span + svg:last-child {
-  margin-left: 0;
 }
 
 .download[open] summary svg:last-child {
@@ -72,14 +57,87 @@
 }
 
 .packages > * {
-  padding: 16px;
+  padding: 16px 14px;
   justify-content: space-between;
   font-size: 13px;
   color: var(--color-text-quiet);
 }
 
-.packages > div {
-  justify-content: flex-end;
+.packages .status {
+  min-height: 150px;
+  justify-content: center;
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.packages .skeleton {
+  display: block;
+  padding: 0;
+}
+
+.skeleton i {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 50px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.skeleton i::before,
+.skeleton i::after {
+  content: '';
+  height: 10px;
+  border-radius: var(--radius-xs);
+  background: var(--color-text-quiet);
+  opacity: 0.18;
+}
+
+.skeleton i::before {
+  width: 50px;
+  margin-right: 12px;
+}
+
+.skeleton i::after {
+  width: 28%;
+}
+
+.skeleton i:nth-child(2)::after {
+  width: 10%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton i {
+    animation: pulse 0.9s ease-in-out infinite alternate;
+  }
+
+  @keyframes pulse {
+    to {
+      opacity: 0.45;
+    }
+  }
+}
+
+.footer strong {
+  font: 500 12px/1.4 var(--font-mono);
+  color: var(--color-brand-tint);
+  overflow-wrap: anywhere;
+}
+
+.footer a {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.packages .upcoming {
+  color: var(--color-text-muted);
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 50px;
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.upcoming strong {
+  flex: 0 0 62px;
 }
 
 .packages > a {
@@ -90,18 +148,17 @@
   background: #ffffff0b;
 }
 
-.packages strong {
+.packages > a strong {
   color: var(--color-white);
-  width: 27%;
+  flex: 0 0 62px;
 }
 
-.packages span {
+.packages > a svg {
   margin-left: auto;
 }
 
 @media (max-width: 660px) {
   .download summary {
-    gap: 9px;
     padding: 0 12px;
     font-size: 11px;
   }

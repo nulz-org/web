@@ -28,7 +28,7 @@ const groups = [
     'Scalars',
     'Switches',
     'Cell tracking',
-    'Dwell heatmaps',
+    'Cell dwell time',
     'Hit counts',
     'Cell statistics',
   ],
@@ -39,7 +39,7 @@ const groups = [
     'Backup',
     'Checksums',
     'Verification',
-    'Recovery',
+    'Flash recovery',
     'DTC manager',
     'Readiness',
     'Fuel trims',
@@ -103,7 +103,7 @@ const groups = [
     'Presets',
     'ROM formats',
     'Protocol drivers',
-    'MCP extensions',
+    'AI tools',
     'SDK',
     'Updates',
   ],
@@ -146,9 +146,9 @@ export function Overview() {
         </i>
         <strong>nulz studio</strong>
         <span>
-          AI Agent · Local MCP · UI picker
+          AI agent · UI element picker
           <br />
-          ROM edits · Confirmed CAN commands
+          ROM edits · CAN requests
         </span>
       </a>
       {groups.map(([title, href, ...tools], i) => {
