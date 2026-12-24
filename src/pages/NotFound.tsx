@@ -21,7 +21,7 @@ export function NotFound() {
         <div className={styles.stubContent}>
           <p className={styles.notFoundCode}>404</p>
           <h1 className={styles.notFoundTitle}>Page not found</h1>
-          <p className={styles.stubSummary}>The requested route does not exist.</p>
+          <p className={styles.stubSummary}>This page doesn’t exist.</p>
           <a className={styles.stubRepo} href={home}>
             Back to nulz
           </a>

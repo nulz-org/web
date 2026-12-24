@@ -57,7 +57,7 @@
 }
 
 .install {
-  width: min(354px, 100%);
+  width: min(248px, 100%);
   margin: clamp(28px, 4vh, 44px) auto 0;
 }
 
@@ -173,9 +173,6 @@
   .headline p {
     max-width: 31ch;
     margin: auto;
-  }
-  .install {
-    max-width: 312px;
   }
   .resources {
     gap: 14px;

@@ -18,11 +18,11 @@ const chapters: Chapter[] = [
     label: 'ECU flashing',
     title: (
       <>
-        Read your ECU. <em>Write your tune.</em>
+        Read, write and <em>verify ROMs.</em>
       </>
     ),
     description:
-      'Read the original ROM into Studio, edit the maps and write your changes back to a supported ECU.',
+      'Studio runs preflight checks, backs up the original ROM and verifies the write by reading it back.',
     demo: <Flash />,
   },
   {
@@ -30,10 +30,10 @@ const chapters: Chapter[] = [
     label: 'Live tuning',
     title: (
       <>
-        Change the map. <em>Watch the timing.</em>
+        Live <em>calibration.</em>
       </>
     ),
-    description: 'Edit the active ignition cells and watch spark advance change without a reflash.',
+    description: 'Apply calibration changes directly to RAM and monitor their effect in real time.',
     demo: <LiveTune />,
   },
   {
@@ -41,22 +41,22 @@ const chapters: Chapter[] = [
     label: 'Workspace',
     title: (
       <>
-        Your channels. <em>Your layout.</em>
+        Configurable <em>dashboards.</em>
       </>
     ),
-    description: 'Drag in gauges, resize plots and save a layout for each kind of drive.',
+    description: 'Arrange gauges, plots and channel tables into reusable dashboard layouts.',
     demo: <LayoutDemo />,
   },
   {
     id: 'assistant',
-    label: 'AI + MCP',
+    label: 'AI assistant',
     title: (
       <>
-        Ask your assistant. <em>Watch Studio respond.</em>
+        Built-in <em>AI agent.</em>
       </>
     ),
     description:
-      'Build a dashboard, trace a dip to your ROM, review edits or send a CAN command with your confirmation.',
+      'Ask the agent to build a dashboard, match log data to map cells or review your ROM edits.',
     demo: <Assistant />,
   },
   {
@@ -64,7 +64,7 @@ const chapters: Chapter[] = [
     label: 'Adapters',
     title: (
       <>
-        Connect with <em>the gear you have.</em>
+        Hardware <em>interfaces.</em>
       </>
     ),
     description: 'Log your ECU, wideband and GPS together with the adapters you already own.',
@@ -75,10 +75,11 @@ const chapters: Chapter[] = [
     label: 'Overview',
     title: (
       <>
-        One workspace. <em>The whole toolkit.</em>
+        Tools and <em>plugins.</em>
       </>
     ),
-    description: 'Explore the tools in Studio and the capabilities available through ECU plugins.',
+    description:
+      'Extend Studio with ECU definitions, protocol drivers, flashers and analysis tools.',
     demo: <Overview />,
   },
   {
@@ -86,10 +87,10 @@ const chapters: Chapter[] = [
     label: 'Get Studio',
     title: (
       <>
-        Open Studio. <em>Try a sample drive.</em>
+        Try <em>demo mode.</em>
       </>
     ),
-    description: 'Try demo mode without an adapter, then add your ECU plugin.',
+    description: 'Explore Studio with simulated telemetry. No vehicle or adapter required.',
     demo: (
       <div className={styles.start}>
         <div className={styles.install}>
@@ -159,7 +160,7 @@ export default function Studio() {
         preview={<Workspace />}
         credit={
           <>
-            Page design inspired by awesome{' '}
+            Design inspired by{' '}
             <a href="https://stencil.so/tern" target="_blank" rel="noopener noreferrer">
               Tern <Icon name="external" size={12} />
             </a>
