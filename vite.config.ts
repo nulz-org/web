@@ -5,6 +5,7 @@ import { buildGtagHeadTags, resolveMeasurementId } from './src/analytics'
 function ga4Plugin(): Plugin {
   return {
     name: 'nulz-ga4',
+    apply: 'build',
     transformIndexHtml() {
       const measurementId = resolveMeasurementId(process.env.VITE_GA_MEASUREMENT_ID)
       return measurementId ? buildGtagHeadTags(measurementId) : []

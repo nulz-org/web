@@ -3,7 +3,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { buildGtagHeadTags, normalizeMeasurementId, trackEvent } from '../src/analytics'
+import {
+  buildGtagHeadTags,
+  DEFAULT_GA_MEASUREMENT_ID,
+  normalizeMeasurementId,
+  resolveMeasurementId,
+  trackEvent,
+} from '../src/analytics'
 import Home from '../src/pages/Home'
 import { home, organization, projects, resolveProject, site } from '../src/projects'
 import {
@@ -510,6 +516,15 @@ test('GTM/GA4 analytics validates IDs, builds head tags, and fails safely withou
   assert.equal(normalizeMeasurementId('UA-123456-1'), undefined)
   assert.equal(normalizeMeasurementId(' g-abc1234567 '), 'G-ABC1234567')
   assert.equal(normalizeMeasurementId(' gtm-psx52559 '), 'GTM-PSX52559')
+
+  assert.equal(resolveMeasurementId(undefined), DEFAULT_GA_MEASUREMENT_ID)
+  assert.equal(resolveMeasurementId(''), DEFAULT_GA_MEASUREMENT_ID)
+  assert.equal(resolveMeasurementId('   '), DEFAULT_GA_MEASUREMENT_ID)
+  assert.equal(resolveMeasurementId('G-ABC1234567'), 'G-ABC1234567')
+  assert.equal(resolveMeasurementId('off'), undefined)
+  assert.equal(resolveMeasurementId('FALSE'), undefined)
+  assert.equal(resolveMeasurementId('0'), undefined)
+  assert.equal(resolveMeasurementId('disabled'), undefined)
 
   assert.deepEqual(buildGtagHeadTags(''), [])
   const gaTags = buildGtagHeadTags('G-ABC1234567')
