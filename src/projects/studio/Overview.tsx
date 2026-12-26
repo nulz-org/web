@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { repository } from './product'
-import { Chip, LinkBus, Window } from './Demo'
+import { LinkBus, StatusFooter, Window } from './Demo'
 import { useScene } from './useScene'
-import { TimePlot } from './Instruments'
+import { Gauge, TimePlot } from './Instruments'
 import { wrap } from './replay'
 import styles from './Showcase.module.css'
 
@@ -198,6 +198,8 @@ export function Adapters() {
     ? (selection?.index ?? 2)
     : ((selection?.index ?? 0) + Math.floor(elapsed / dwellTicks)) % connections.length
   const [transport] = connections[current]
+  const frame = wrap(scene.tick * 3)
+  const rate = transport === 'K-Line' ? '10.4k' : '500k'
   return (
     <div ref={ref} className={styles.story} data-reveal="" data-running={scene.running}>
       <div className={`${styles.connected} ${styles.hardware}`}>
@@ -224,19 +226,27 @@ export function Adapters() {
           ))}
         </div>
         <LinkBus label={transport} detail="Data stream" />
-        <Window title="Telemetry & Replay" status="Demo" scene={scene}>
-          <div className={styles.adapterMeta}>
-            <Chip />
-            <div>
-              <b>{transport}</b>
-              <span>Engine speed · Load</span>
+        <Window
+          title="Telemetry & Replay"
+          status={transport}
+          scene={scene}
+          minWidth={396}
+          minHeight={323}
+        >
+          <div className={styles.adapterCanvas}>
+            <div className={styles.adapterGauges}>
+              <Gauge frame={frame} id={0} />
+              <Gauge frame={frame} id={1} />
             </div>
+            <TimePlot title="Live channels" ids={[0, 1]} frame={frame} />
           </div>
-          <TimePlot title="Live channels" ids={[0, 1]} frame={wrap(scene.tick * 3)} />
-          <div className={styles.statusBar}>
-            <b>Connected</b>
-            <span>Receiving telemetry</span>
-          </div>
+          <StatusFooter
+            badge={transport === 'K-Line' ? 'KLINE' : 'CAN'}
+            tone="ok"
+            source={transport}
+            meta={`${rate} · 50.0 Hz`}
+            right="Connected"
+          />
         </Window>
       </div>
       <p className={styles.caption}>

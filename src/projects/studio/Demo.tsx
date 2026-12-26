@@ -1,34 +1,147 @@
-import type { ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { Icon } from '../../components/Icon'
+import { StudioIcon } from './StudioIcon'
 import type { Scene } from './useScene'
 import styles from './Showcase.module.css'
+
+const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 export function Window({
   title,
   status,
   children,
   scene,
+  minWidth,
+  minHeight,
 }: {
   title: string
   status?: ReactNode
   children: ReactNode
   scene?: Scene
+  minWidth?: number
+  minHeight?: number
 }) {
-  return (
-    <div className={styles.appWindow}>
+  const frameRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const [metrics, setMetrics] = useState<{ ready: boolean; scale: number; height?: number }>({
+    ready: false,
+    scale: 1,
+  })
+
+  const scaled = Boolean(minWidth && metrics.scale < 1)
+
+  useIsoLayoutEffect(() => {
+    if (!minWidth) return
+    const frame = frameRef.current
+    const stage = stageRef.current
+    if (!frame || !stage) return
+    const sync = () => {
+      const available = frame.clientWidth
+      if (!available) return
+      const nextScale = available < minWidth ? available / minWidth : 1
+      const stageHeight = stage.offsetHeight
+      const nextHeight = nextScale < 1 && stageHeight ? stageHeight * nextScale : undefined
+      setMetrics(prev =>
+        prev.ready && prev.scale === nextScale && prev.height === nextHeight
+          ? prev
+          : { ready: true, scale: nextScale, height: nextHeight },
+      )
+    }
+    const observer = new ResizeObserver(sync)
+    observer.observe(frame)
+    observer.observe(stage)
+    sync()
+    return () => observer.disconnect()
+  }, [minWidth, scaled])
+  const content = (
+    <div
+      ref={stageRef}
+      className={styles.appWindow}
+      data-scaled={scaled || undefined}
+      style={
+        scaled && minWidth
+          ? {
+              width: minWidth,
+              transform: `scale(${metrics.scale})`,
+            }
+          : undefined
+      }
+    >
       <div className={styles.windowTitle}>
-        <svg viewBox="0 0 299 136" width="23" height="14" aria-hidden="true">
+        <i className={styles.windowDots} aria-hidden="true">
+          <b />
+          <b />
+          <b />
+        </i>
+        <svg viewBox="0 0 299 136" width="17" height="10" aria-hidden="true">
           <use href="/studio.svg#mark" />
         </svg>
-        {title}
-        <span>{status}</span>
+        <strong>{title}</strong>
+        {status && <span>{status}</span>}
         {scene && !scene.quiet && (
           <button onClick={scene.toggle} aria-label={(scene.running ? 'Pause ' : 'Play ') + title}>
-            <Icon name={scene.running ? 'pause' : 'play'} size={12} />
+            <Icon name={scene.running ? 'pause' : 'play'} size={11} />
           </button>
         )}
       </div>
       {children}
+    </div>
+  )
+
+  if (!minWidth) return content
+
+  return (
+    <div
+      ref={frameRef}
+      className={styles.scaleFrame}
+      data-ready={metrics.ready || undefined}
+      data-scaled={scaled || undefined}
+      style={
+        scaled && metrics.height
+          ? { height: metrics.height }
+          : !metrics.ready && minHeight
+            ? ({ '--stage-w': minWidth, '--stage-h': minHeight } as CSSProperties)
+            : undefined
+      }
+    >
+      {content}
+    </div>
+  )
+}
+
+export function StatusFooter({
+  badge,
+  tone = 'ok',
+  source,
+  meta,
+  right,
+}: {
+  badge: string
+  tone?: 'ok' | 'amber' | 'cyan'
+  source: string
+  meta?: ReactNode
+  right?: ReactNode
+}) {
+  return (
+    <div className={styles.statusBar}>
+      <b data-tone={tone}>● {badge}</b>
+      <i className={styles.statusSep} aria-hidden="true" />
+      <span className={styles.statusHealth} aria-hidden="true">
+        <StudioIcon name="health" size={11} />
+      </span>
+      <span className={styles.statusSource}>{source}</span>
+      {meta && <span className={styles.statusMeta}>· {meta}</span>}
+      {right && <span className={styles.statusRight}>{right}</span>}
+      <span className={styles.statusChev} aria-hidden="true">
+        <StudioIcon name="down" size={10} />
+      </span>
     </div>
   )
 }
@@ -80,26 +193,5 @@ export function LinkBus({
       </div>
       <small>{detail}</small>
     </div>
-  )
-}
-
-export function Chip() {
-  return (
-    <svg
-      className={styles.chip}
-      width="36"
-      height="36"
-      viewBox="0 0 32 32"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      aria-hidden="true"
-    >
-      <rect x="6" y="6" width="20" height="20" rx="3" />
-      <rect x="11" y="11" width="10" height="10" rx="1" />
-      {[10, 14, 18, 22].map(i => (
-        <path key={i} d={`M${i} 2v4m0 20v4M2 ${i}h4m20 0h4`} />
-      ))}
-    </svg>
   )
 }
