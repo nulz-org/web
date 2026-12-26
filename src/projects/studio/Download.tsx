@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { trackEvent } from '../../analytics'
 import { Icon } from '../../components/Icon'
 import { repository } from './product'
 import { downloadOptions, fetchLatestRelease, type ReleaseInfo } from './releases'
@@ -28,6 +29,7 @@ export function Download() {
         setState('idle')
         return
       }
+      trackEvent('studio_download_menu_open')
       session = new AbortController()
       const { signal } = session
       document.addEventListener('pointerdown', outside, { signal })
@@ -79,7 +81,18 @@ export function Download() {
         {release &&
           downloadOptions(release.downloads, navigator.userAgent).map(option =>
             'url' in option ? (
-              <a key={option.platform} href={option.url}>
+              <a
+                key={option.platform}
+                href={option.url}
+                onClick={() =>
+                  trackEvent('studio_download', {
+                    platform: option.platform,
+                    arch: option.arch,
+                    version: release.version,
+                    file: option.url.split('/').pop(),
+                  })
+                }
+              >
                 <strong>{option.platform}</strong>
                 {option.arch}
                 <Icon name="download" />
@@ -93,7 +106,12 @@ export function Download() {
           )}
         <div className={styles.footer}>
           {release && <strong>v{release.version}</strong>}
-          <a href={`${repository}/releases`} target="_blank" rel="noopener noreferrer">
+          <a
+            href={`${repository}/releases`}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => trackEvent('studio_releases_click', { version: release?.version })}
+          >
             All releases <Icon name="external" size={13} />
           </a>
         </div>
