@@ -5,6 +5,7 @@
 export const DEFAULT_GA_MEASUREMENT_ID = 'GTM-PSX52559'
 
 const MEASUREMENT_ID_PATTERN = /^(?:G|GTM)-[A-Z0-9]{6,20}$/i
+const DISABLED_VALUES = new Set(['off', 'false', '0', 'none', 'disabled'])
 
 export type AnalyticsParams = Record<string, string | number | boolean | undefined>
 
@@ -24,7 +25,13 @@ export function normalizeMeasurementId(raw: string | undefined): string | undefi
 }
 
 export function resolveMeasurementId(envId?: string): string | undefined {
-  return normalizeMeasurementId(envId) ?? normalizeMeasurementId(DEFAULT_GA_MEASUREMENT_ID)
+  if (envId !== undefined) {
+    const trimmed = envId.trim()
+    if (trimmed && DISABLED_VALUES.has(trimmed.toLowerCase())) return undefined
+    const normalized = normalizeMeasurementId(trimmed)
+    if (normalized) return normalized
+  }
+  return normalizeMeasurementId(DEFAULT_GA_MEASUREMENT_ID)
 }
 
 export function buildGtagHeadTags(measurementId: string): Array<{
