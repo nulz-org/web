@@ -1,71 +1,65 @@
-import { useEffect, useRef, useState } from 'react'
-import { cols, interpolate, log, rows, speeds } from './replay'
+import { memo, useEffect, useRef, useState } from 'react'
+import { heatmapColor } from './heatmap'
+import { cols, interpolate, loads, log, rows, speeds } from './replay'
 import { useSession } from './sessionContext'
+import styles from './Showcase.module.css'
 
-const width = 860,
-  height = 630
-const tau = Math.PI * 2
-const X = cols - 1,
-  Y = rows - 1
-const n = 6
-const nx = X * n + 1,
-  ny = Y * n + 1
-const pillars = X * 5 + 1
-const uGrid = Float32Array.from({ length: nx }, (_, i) => (i / (X * n) - 0.5) * 590)
-const vGrid = Float32Array.from({ length: ny }, (_, j) => (j / (Y * n) - 0.5) * 484)
-const uFloor = Float32Array.from({ length: cols }, (_, x) => (x / X - 0.5) * 590)
-const vFloor = Float32Array.from({ length: rows }, (_, y) => (y / Y - 0.5) * 484)
-const uPillar = Float32Array.from({ length: pillars }, (_, i) => (i / (X * 5) - 0.5) * 590)
-const vPillar = Float32Array.from({ length: pillars }, (_, i) => (i / (X * 5) - 0.5) * 484)
-let prevX = new Float32Array(nx),
-  prevY = new Float32Array(nx)
-let currX = new Float32Array(nx),
-  currY = new Float32Array(nx)
-const pBaseX1 = new Float32Array(pillars),
-  pBaseY1 = new Float32Array(pillars)
-const pTopX1 = new Float32Array(pillars),
-  pTopY1 = new Float32Array(pillars)
-const pBaseX2 = new Float32Array(pillars),
-  pBaseY2 = new Float32Array(pillars)
-const pTopX2 = new Float32Array(pillars),
-  pTopY2 = new Float32Array(pillars)
+const width = 860
+const height = 620
+const X = cols - 1
+const Y = rows - 1
+const defaultAngle = 36
 
-interface MapCache {
-  surfaceZ: Float32Array
-  pillarZ1: Float32Array
-  pillarZ2: Float32Array
-  rowColors: string[][]
+interface SurfaceCache {
+  vmin: number
+  vmax: number
+  vspan: number
+  quadColors: string[]
 }
 
-const mapCache = new WeakMap<number[], MapCache>()
+const surfaceCache = new WeakMap<number[], SurfaceCache>()
 
-function getMapCache(map: number[]): MapCache {
-  let cached = mapCache.get(map)
+function getSurfaceCache(map: number[]): SurfaceCache {
+  let cached = surfaceCache.get(map)
   if (cached) return cached
-  const surfaceZ = new Float32Array(ny * nx)
-  const rowColors: string[][] = new Array(ny)
-  for (let j = 0; j < ny; j++) {
-    const y = j / n
-    const rowOffset = j * nx
-    for (let i = 0; i < nx; i++) {
-      surfaceZ[rowOffset + i] = interpolate(map, i / n, y)
-    }
-    const colors = new Array<string>(cols)
-    for (let x = 0; x <= X; x++) {
-      const value = surfaceZ[rowOffset + x * n]
-      colors[x] = 'hsl(' + Math.round(126 - (value - 36) * 2.18) + ' 80% 77%)'
-    }
-    rowColors[j] = colors
+  let vmin = Infinity
+  let vmax = -Infinity
+  for (const v of map) {
+    if (v < vmin) vmin = v
+    if (v > vmax) vmax = v
   }
-  const pillarZ1 = new Float32Array(pillars)
-  const pillarZ2 = new Float32Array(pillars)
-  for (let i = 0; i < pillars; i++) {
-    pillarZ1[i] = interpolate(map, i / 5, Y)
-    pillarZ2[i] = interpolate(map, X, ((i / 5) * Y) / X)
+  const vspan = vmax - vmin || 1
+  const quadColors: string[] = []
+  for (let r = 0; r < Y; r++) {
+    for (let c = 0; c < X; c++) {
+      const avg =
+        0.25 *
+        (map[r * cols + c] +
+          map[r * cols + c + 1] +
+          map[(r + 1) * cols + c] +
+          map[(r + 1) * cols + c + 1])
+      quadColors.push(heatmapColor((avg - vmin) / vspan, true))
+    }
   }
-  cached = { surfaceZ, pillarZ1, pillarZ2, rowColors }
-  mapCache.set(map, cached)
+  cached = { vmin, vmax, vspan, quadColors }
+  surfaceCache.set(map, cached)
   return cached
+}
+
+function project(nx: number, ny: number, nz: number, yawRad: number) {
+  const pitchRad = (33 * Math.PI) / 180
+  const ux = nx - 0.5
+  const uy = ny - 0.5
+  const uz = (nz - 0.32) * 0.62
+  const rx = ux * Math.cos(yawRad) - uy * Math.sin(yawRad)
+  const ry = ux * Math.sin(yawRad) + uy * Math.cos(yawRad)
+  const sy = ry * Math.sin(pitchRad) - uz * Math.cos(pitchRad)
+  const scale = 350
+  return {
+    x: width * 0.52 + rx * scale,
+    y: height * 0.61 + sy * scale * 0.9,
+    depth: ry * Math.cos(pitchRad) + uz * Math.sin(pitchRad),
+  }
 }
 
 function render(
@@ -84,261 +78,233 @@ function render(
     canvas.height = Math.round(height * scale)
   }
   c.setTransform(scale, 0, 0, scale, 0, 0)
-  c.clearRect(0, 0, width, height)
+  c.fillStyle = '#000000'
+  c.fillRect(0, 0, width, height)
 
+  const yawRad = ((angle - 68) * Math.PI) / 180
+  const { vmin, vmax, vspan, quadColors } = getSurfaceCache(map)
   const point = log[frame]
-  const phase = (tau * frame) / (log.length - 1)
-  const tilt = ((angle + 5 * Math.sin(phase)) * Math.PI) / 180
-  const dx = Math.cos(tilt),
-    dy = Math.sin(tilt)
-  const dx41 = dx * 0.41,
-    dy41 = dy * 0.41
-  const { surfaceZ, pillarZ1, pillarZ2, rowColors } = getMapCache(map)
-
-  const projX = (x: number, y: number) => 430 + (x / X - 0.5) * 590 * dx - (y / Y - 0.5) * 484 * dy
-  const projY = (x: number, y: number, z = 30) =>
-    431 + (x / X - 0.5) * 590 * dy41 + (y / Y - 0.5) * 484 * dx41 - (z - 30) * 4.3
-
   const hitZ = interpolate(map, point.x, point.y)
-  const hitX = projX(point.x, point.y)
-  const hitY = projY(point.x, point.y, hitZ)
-  const baseX = hitX
-  const baseY = projY(point.x, point.y)
 
-  c.font = '13px "Geist Mono Variable", monospace'
-  c.textAlign = 'center'
-  c.fillStyle = '#90a3d0'
-
-  // Floor grid in a single batched path.
-  const v0 = vFloor[0],
-    vMax = vFloor[Y]
-  const u0 = uFloor[0],
-    uMax = uFloor[X]
+  // Subtle 4x4 stage floor grid (#252525, matching card_3d_surface_paint.py).
   c.beginPath()
-  for (let x = 0; x <= X; x++) {
-    const u = uFloor[x]
-    c.moveTo(430 + u * dx - v0 * dy, 431 + u * dy41 + v0 * dx41)
-    c.lineTo(430 + u * dx - vMax * dy, 431 + u * dy41 + vMax * dx41)
+  for (let i = 0; i <= 4; i++) {
+    const f = i / 4
+    const a = project(f, 0, 0, yawRad)
+    const b = project(f, 1, 0, yawRad)
+    c.moveTo(a.x, a.y)
+    c.lineTo(b.x, b.y)
+    const d = project(0, f, 0, yawRad)
+    const e = project(1, f, 0, yawRad)
+    c.moveTo(d.x, d.y)
+    c.lineTo(e.x, e.y)
   }
-  for (let y = 0; y <= Y; y++) {
-    const v = vFloor[y]
-    c.moveTo(430 + u0 * dx - v * dy, 431 + u0 * dy41 + v * dx41)
-    c.lineTo(430 + uMax * dx - v * dy, 431 + uMax * dy41 + v * dx41)
-  }
-  c.lineWidth = 1
-  c.strokeStyle = '#5880ff42'
+  c.lineWidth = 1.1
+  c.strokeStyle = '#252525'
   c.stroke()
 
-  for (let x = 0; x <= X; x += 2) {
-    const u = uFloor[x]
-    c.fillText(String(speeds[x]), 430 + u * dx - vMax * dy - 9, 431 + u * dy41 + vMax * dx41 + 24)
-  }
-  for (let y = 0; y <= Y; y += 2) {
-    const v = vFloor[y]
-    c.fillText(100 - y * 10 + '%', 430 + uMax * dx - v * dy + 27, 431 + uMax * dy41 + v * dx41 + 7)
-  }
-  c.fillText('RPM', 12 + 430 + u0 * dx - vMax * dy, 431 + u0 * dy41 + vMax * dx41 + 52)
-  c.fillText('LOAD', 430 + uMax * dx - v0 * dy + 23, 431 + uMax * dy41 + v0 * dx41 - 18)
+  const z0 = project(0, 0, 0, yawRad)
+  const zMid = project(0, 0, 0.5, yawRad)
+  const z1 = project(0, 0, 1, yawRad)
+  const y1 = project(0, 1, 0, yawRad)
+  const x1 = project(1, 1, 0, yawRad)
 
-  // Projected operating point lines.
-  c.setLineDash([4, 5])
+  // Z-axis vertical rule + 3 ticks.
   c.beginPath()
-  c.moveTo(projX(point.x, Y), projY(point.x, Y))
-  c.lineTo(baseX, baseY)
-  c.lineTo(projX(X, point.y), projY(X, point.y))
-  c.strokeStyle = '#aacaffaa'
-  c.stroke()
-  c.beginPath()
-  c.moveTo(baseX, baseY)
-  c.lineTo(hitX, hitY)
-  c.strokeStyle = '#f5faffaa'
-  c.stroke()
-  c.setLineDash([])
-
-  // Light columns rise from the sample grid to the interpolated surface.
-  for (let i = 0; i < pillars; i++) {
-    const u = uPillar[i]
-    const bx1 = 430 + u * dx - vMax * dy
-    const by1 = 431 + u * dy41 + vMax * dx41
-    pBaseX1[i] = bx1
-    pBaseY1[i] = by1
-    pTopX1[i] = bx1
-    pTopY1[i] = by1 - (pillarZ1[i] - 30) * 4.3
-
-    const v = vPillar[i]
-    const bx2 = 430 + uMax * dx - v * dy
-    const by2 = 431 + uMax * dy41 + v * dx41
-    pBaseX2[i] = bx2
-    pBaseY2[i] = by2
-    pTopX2[i] = bx2
-    pTopY2[i] = by2 - (pillarZ2[i] - 30) * 4.3
-  }
-  c.beginPath()
-  for (let i = 0; i < pillars; i++) {
-    if (i % 5 === 0) continue
-    c.moveTo(pBaseX1[i], pBaseY1[i])
-    c.lineTo(pTopX1[i], pTopY1[i])
-    c.moveTo(pBaseX2[i], pBaseY2[i])
-    c.lineTo(pTopX2[i], pTopY2[i])
-  }
-  c.strokeStyle = '#3660ff15'
+  c.moveTo(z0.x, z0.y)
+  c.lineTo(z1.x, z1.y)
+  c.lineWidth = 1.4
+  c.strokeStyle = '#969696'
   c.stroke()
 
-  c.beginPath()
-  for (let i = 0; i < pillars; i += 5) {
-    c.moveTo(pBaseX1[i], pBaseY1[i])
-    c.lineTo(pTopX1[i], pTopY1[i])
-    c.moveTo(pBaseX2[i], pBaseY2[i])
-    c.lineTo(pTopX2[i], pTopY2[i])
-  }
-  c.strokeStyle = '#537aff60'
-  c.stroke()
-
-  c.fillStyle = '#95b5ff99'
-  const frameStep = frame / 90
-  for (let i = 0; i < pillars; i++) {
-    const t = (i * 0.678 + frameStep) % 1
-    c.fillRect(pBaseX1[i], pBaseY1[i] - (pBaseY1[i] - pTopY1[i]) * t, 1.4, 1.4)
-    c.fillRect(pBaseX2[i], pBaseY2[i] - (pBaseY2[i] - pTopY2[i]) * t, 1.4, 1.4)
-  }
-
-  // Subdivide each calibration cell to draw the same bilinear surface as the tracer.
-  for (let j = 0; j < ny; j++) {
-    const v = vGrid[j]
-    const rowBaseX = 430 - v * dy
-    const rowBaseY = 431 + v * dx41
-    const rowOffset = j * nx
-    for (let i = 0; i < nx; i++) {
-      const u = uGrid[i]
-      currX[i] = rowBaseX + u * dx
-      currY[i] = rowBaseY + u * dy41 - (surfaceZ[rowOffset + i] - 30) * 4.3
-    }
-    if (j) {
-      c.beginPath()
-      c.moveTo(currX[0], currY[0])
-      for (let i = 1; i < nx; i++) c.lineTo(currX[i], currY[i])
-      for (let i = nx - 1; i >= 0; i--) c.lineTo(prevX[i], prevY[i])
-      const colors = c.createLinearGradient(currX[0], 0, currX[nx - 1], 0)
-      const stops = rowColors[j]
-      for (let x = 0; x <= X; x++) colors.addColorStop(x / X, stops[x])
-      c.fillStyle = colors
-      c.fill()
-
-      // Batch thin and major cross-edges separately while preserving per-strip z-order.
-      c.beginPath()
-      for (let i = 0; i < nx; i++) {
-        if (i % n === 0) continue
-        c.moveTo(prevX[i], prevY[i])
-        c.lineTo(currX[i], currY[i])
-      }
-      c.lineWidth = 0.7
-      c.strokeStyle = '#11152623'
-      c.stroke()
-
-      c.beginPath()
-      for (let i = 0; i < nx; i += n) {
-        c.moveTo(prevX[i], prevY[i])
-        c.lineTo(currX[i], currY[i])
-      }
-      c.lineWidth = 1.25
-      c.strokeStyle = '#192424ad'
-      c.stroke()
-    }
+  c.font = '14px "Geist Mono Variable", monospace'
+  c.textAlign = 'right'
+  c.textBaseline = 'middle'
+  for (const [pt, label, dy] of [
+    [z1, `${Math.round(vmax)} %`, 0],
+    [zMid, String(Math.round((vmin + vmax) / 2)), 0],
+    [z0, String(Math.round(vmin)), -5],
+  ] as const) {
     c.beginPath()
-    c.moveTo(currX[0], currY[0])
-    for (let i = 1; i < nx; i++) c.lineTo(currX[i], currY[i])
-    c.lineWidth = j % n ? 0.8 : 1.3
-    c.strokeStyle = j % n ? '#14191920' : '#101526b3'
+    c.moveTo(pt.x - 6, pt.y)
+    c.lineTo(pt.x, pt.y)
+    c.strokeStyle = '#969696'
     c.stroke()
-
-    c.fillStyle = '#c7e2ff'
-    for (let i = 0; i < nx; i += n) {
-      c.fillRect(currX[i] - 1.3, currY[i] - 1.3, 2.6, 2.6)
-    }
-    const tx = prevX
-    prevX = currX
-    currX = tx
-    const ty = prevY
-    prevY = currY
-    currY = ty
+    c.fillStyle = '#bdbdbd'
+    c.fillText(label, pt.x - 10, pt.y + dy)
   }
 
-  // Illuminate the active slice and leave a fading trail of measured positions.
-  const glow = c.createRadialGradient(hitX, hitY, 0, hitX, hitY, 130)
-  glow.addColorStop(0, '#1647db55')
-  glow.addColorStop(1, '#1647db00')
-  c.fillStyle = glow
-  c.fillRect(hitX - 130, hitY - 130, 260, 260)
-
+  // Orange Y axis (Engine Load %).
   c.beginPath()
-  for (let x = 0; x < cols; x++) {
-    const sx = projX(x, point.y),
-      sy = projY(x, point.y, interpolate(map, x, point.y))
-    if (x === 0) c.moveTo(sx, sy)
-    else c.lineTo(sx, sy)
-  }
-  for (let y = 0; y < rows; y++) {
-    const sx = projX(point.x, y),
-      sy = projY(point.x, y, interpolate(map, point.x, y))
-    if (y === 0) c.moveTo(sx, sy)
-    else c.lineTo(sx, sy)
-  }
-  c.lineWidth = 2
-  c.strokeStyle = '#1647db'
+  c.moveTo(z0.x, z0.y)
+  c.lineTo(y1.x, y1.y)
+  c.lineWidth = 2.1
+  c.strokeStyle = '#f39c29'
   c.stroke()
 
-  c.lineWidth = 5
-  c.strokeStyle = '#1d54e8'
-  let nextX = hitX,
-    nextY = hitY
-  for (let i = 1; i <= 65; i++) {
+  const yMid = project(0, 0.5, 0, yawRad)
+  c.fillStyle = '#bdbdbd'
+  c.textAlign = 'right'
+  for (const [idx, pt, dx, dy] of [
+    [0, z0, -10, 14],
+    [4, yMid, -10, 9],
+    [Y, y1, -12, 6],
+  ] as const) {
+    c.fillText(String(loads[idx]), pt.x + dx, pt.y + dy)
+  }
+  c.font = '600 15px "Geist Mono Variable", monospace'
+  c.fillStyle = '#f39c29'
+  c.fillText('Engine Load (%)', yMid.x - 18, yMid.y + 32)
+
+  // Cyan X axis (Engine Speed RPM).
+  c.beginPath()
+  c.moveTo(y1.x, y1.y)
+  c.lineTo(x1.x, x1.y)
+  c.lineWidth = 2.1
+  c.strokeStyle = '#69a9ed'
+  c.stroke()
+
+  const xMid = project(0.5, 1, 0, yawRad)
+  c.font = '14px "Geist Mono Variable", monospace'
+  c.fillStyle = '#bdbdbd'
+  c.textAlign = 'left'
+  for (const [idx, pt, dx, dy] of [
+    [0, y1, 10, 12],
+    [5, xMid, 8, 10],
+    [X, x1, 8, 8],
+  ] as const) {
+    c.fillText(String(speeds[idx]), pt.x + dx, pt.y + dy)
+  }
+  c.font = '600 15px "Geist Mono Variable", monospace'
+  c.fillStyle = '#69a9ed'
+  c.fillText('Engine Speed (RPM)', xMid.x + 14, xMid.y + 30)
+
+  // Project mesh vertices and painter-sort quads back-to-front by camera depth.
+  const pts: { x: number; y: number; depth: number }[][] = []
+  for (let r = 0; r < rows; r++) {
+    const ny = r / Y
+    const rowPts: { x: number; y: number; depth: number }[] = []
+    for (let col = 0; col < cols; col++) {
+      const nx = col / X
+      const nz = (map[r * cols + col] - vmin) / vspan
+      rowPts.push(project(nx, ny, nz, yawRad))
+    }
+    pts.push(rowPts)
+  }
+
+  const quads: {
+    depth: number
+    color: string
+    p0: { x: number; y: number }
+    p1: { x: number; y: number }
+    p2: { x: number; y: number }
+    p3: { x: number; y: number }
+  }[] = []
+  let qi = 0
+  for (let r = 0; r < Y; r++) {
+    for (let col = 0; col < X; col++) {
+      const p0 = pts[r][col]
+      const p1 = pts[r][col + 1]
+      const p2 = pts[r + 1][col + 1]
+      const p3 = pts[r + 1][col]
+      quads.push({
+        depth: 0.25 * (p0.depth + p1.depth + p2.depth + p3.depth),
+        color: quadColors[qi++],
+        p0,
+        p1,
+        p2,
+        p3,
+      })
+    }
+  }
+  quads.sort((a, b) => a.depth - b.depth)
+
+  c.lineWidth = 1.05
+  c.strokeStyle = '#181b20'
+  for (const q of quads) {
+    c.beginPath()
+    c.moveTo(q.p0.x, q.p0.y)
+    c.lineTo(q.p1.x, q.p1.y)
+    c.lineTo(q.p2.x, q.p2.y)
+    c.lineTo(q.p3.x, q.p3.y)
+    c.closePath()
+    c.globalAlpha = 0.89
+    c.fillStyle = q.color
+    c.fill()
+    c.globalAlpha = 1
+    c.stroke()
+  }
+
+  // Pink surface trail (#f46b92) + cyan live operating point (#38cccc).
+  c.beginPath()
+  for (let i = 34; i >= 0; i--) {
     const s = log[(frame - i + log.length) % log.length]
-    const px = projX(s.x, s.y)
-    const py = projY(s.x, s.y, interpolate(map, s.x, s.y))
-    c.globalAlpha = 1 - i / 66
-    c.beginPath()
-    c.moveTo(px, py)
-    c.lineTo(nextX, nextY)
-    c.stroke()
-    nextX = px
-    nextY = py
+    const z = interpolate(map, s.x, s.y)
+    const p = project(s.x / X, s.y / Y, (z - vmin) / vspan, yawRad)
+    if (i === 34) c.moveTo(p.x, p.y)
+    else c.lineTo(p.x, p.y)
   }
-  c.globalAlpha = 1
-
-  c.beginPath()
-  c.arc(hitX, hitY, 10, 0, tau)
-  c.fillStyle = '#1647db'
-  c.fill()
-  c.beginPath()
-  c.arc(hitX, hitY, 14 + 3 * Math.sin(phase * 14), 0, tau)
-  c.strokeStyle = '#ffffffc9'
-  c.lineWidth = 3
+  c.lineWidth = 2.6
+  c.strokeStyle = '#f46b92'
   c.stroke()
 
-  const left = Math.min(width - 182, Math.max(12, hitX - 82))
-  const top = Math.max(8, hitY - 110)
+  const livePt = project(point.x / X, point.y / Y, (hitZ - vmin) / vspan, yawRad)
   c.beginPath()
-  c.moveTo(hitX, hitY)
-  c.lineTo(hitX, top + 39)
-  c.lineWidth = 1
-  c.strokeStyle = '#fff'
-  c.stroke()
-  c.fillStyle = '#f3f7ff'
-  c.beginPath()
-  c.roundRect(left, top, 164, 38, 5)
+  c.arc(livePt.x, livePt.y, 6.2, 0, Math.PI * 2)
+  c.fillStyle = '#38cccc'
   c.fill()
-  c.fillStyle = '#091437'
-  c.font = '600 17px "Geist Mono Variable", monospace'
-  c.fillText(`${point.rpm} rpm  ${point.load}%`, left + 82, top + 25)
+  c.lineWidth = 2.2
+  c.strokeStyle = '#101216'
+  c.stroke()
+
+  // Top-left mono HUD info box (matching card_3d_surface_paint.py).
+  const nearestRow = Math.max(0, Math.min(Y, Math.round(point.y)))
+  const nearestCol = Math.max(0, Math.min(X, Math.round(point.x)))
+  const hudRows = [
+    ['#f39c29', `Engine Load (%): ${loads[nearestRow]}`],
+    ['#69a9ed', `Engine Speed (RPM): ${speeds[nearestCol]}`],
+    ['#e4e4e4', `Value (VE %): ${map[nearestRow * cols + nearestCol]}`],
+    ['#38cccc', `Live: ${point.rpm} rpm · ${point.load}% -> ${Math.round(hitZ)}`],
+  ] as const
+
+  c.font = '600 15px "Geist Mono Variable", monospace'
+  c.textAlign = 'left'
+  c.textBaseline = 'middle'
+  const hudW = 340
+  const hudH = hudRows.length * 24 + 14
+  c.fillStyle = 'rgba(0, 0, 0, 0.86)'
+  c.strokeStyle = '#383838'
+  c.lineWidth = 1.2
+  c.beginPath()
+  c.roundRect(14, 14, hudW, hudH, 3)
+  c.fill()
+  c.stroke()
+  hudRows.forEach(([col, text], idx) => {
+    c.fillStyle = col
+    c.fillText(text, 25, 29 + idx * 24)
+  })
+
+  // Bottom-left subtle shortcut hint strip.
+  const hint = 'Drag: orbit · Arrow keys: rotate'
+  c.font = '13px "Geist Mono Variable", monospace'
+  const hintW = Math.min(width - 28, c.measureText(hint).width + 22)
+  c.fillStyle = 'rgba(0, 0, 0, 0.86)'
+  c.strokeStyle = '#383838'
+  c.beginPath()
+  c.roundRect(14, height - 38, hintW, 25, 3)
+  c.fill()
+  c.stroke()
+  c.fillStyle = '#969696'
+  c.fillText(hint, 25, height - 25.5)
 }
 
-export function Surface() {
+export const Surface = memo(function Surface() {
   const { map, getFrame, subscribe } = useSession()
   const ref = useRef<HTMLCanvasElement>(null)
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null)
   const drag = useRef<number | null>(null)
-  const [angle, setAngle] = useState(32)
-  const state = useRef({ visible: false, size: 0, angle: 32, map })
+  const [angle, setAngle] = useState(defaultAngle)
+  const state = useRef({ visible: false, size: 0, angle: defaultAngle, map })
 
   useEffect(() => {
     const node = ref.current!
@@ -376,33 +342,53 @@ export function Surface() {
     }
   }, [angle, map, getFrame])
 
-  const rotate = (value: number) => setAngle(Math.max(12, Math.min(65, value)))
+  const rotate = (value: number) => setAngle(Math.max(10, Math.min(72, value)))
   return (
-    <canvas
-      ref={ref}
-      width={width}
-      height={height}
-      role="slider"
-      tabIndex={0}
-      aria-label="Rotate the VE map"
-      aria-valuemin={12}
-      aria-valuemax={65}
-      aria-valuenow={angle}
-      aria-valuetext={`${Math.round(angle)} degrees`}
-      onKeyDown={e => {
-        if (e.key === 'ArrowLeft') rotate(angle - 3)
-        if (e.key === 'ArrowRight') rotate(angle + 3)
-      }}
-      onPointerDown={e => {
-        e.currentTarget.setPointerCapture(e.pointerId)
-        drag.current = e.clientX - angle * 5
-      }}
-      onPointerMove={e => {
-        if (drag.current !== null) rotate((e.clientX - drag.current) / 5)
-      }}
-      onLostPointerCapture={() => {
-        drag.current = null
-      }}
-    />
+    <div className={styles.surfaceWrap}>
+      <div className={styles.camOverlay} aria-hidden="true">
+        <div className={styles.camSeg}>
+          <b data-active="true">Orbit</b>
+          <span>Edit</span>
+        </div>
+        <div className={styles.camSeg}>
+          <span>Persp</span>
+          <b data-active="true">Iso</b>
+        </div>
+        <button
+          type="button"
+          className={styles.camReset}
+          tabIndex={-1}
+          onClick={() => setAngle(defaultAngle)}
+        >
+          Reset
+        </button>
+      </div>
+      <canvas
+        ref={ref}
+        width={width}
+        height={height}
+        role="slider"
+        tabIndex={0}
+        aria-label="Rotate the VE map"
+        aria-valuemin={10}
+        aria-valuemax={72}
+        aria-valuenow={angle}
+        aria-valuetext={`${Math.round(angle)} degrees`}
+        onKeyDown={e => {
+          if (e.key === 'ArrowLeft') rotate(angle - 3)
+          if (e.key === 'ArrowRight') rotate(angle + 3)
+        }}
+        onPointerDown={e => {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          drag.current = e.clientX - angle * 5
+        }}
+        onPointerMove={e => {
+          if (drag.current !== null) rotate((e.clientX - drag.current) / 5)
+        }}
+        onLostPointerCapture={() => {
+          drag.current = null
+        }}
+      />
+    </div>
   )
-}
+})
