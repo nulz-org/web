@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
+import { buildGtagHeadTags, normalizeMeasurementId, trackEvent } from '../src/analytics'
 import Home from '../src/pages/Home'
 import { home, organization, projects, resolveProject, site } from '../src/projects'
 import {
@@ -501,4 +502,41 @@ test('prerendered output contains full SEO metadata, JSON-LD, sitemap, robots, a
     studioCssContent.includes(`.${heroClass}`),
     'SSR CSS module hash must match bundled CSS',
   )
+})
+
+test('GTM/GA4 analytics validates IDs, builds head tags, and fails safely without gtag', () => {
+  assert.equal(normalizeMeasurementId(''), undefined)
+  assert.equal(normalizeMeasurementId('G-BAD'), undefined)
+  assert.equal(normalizeMeasurementId('UA-123456-1'), undefined)
+  assert.equal(normalizeMeasurementId(' g-abc1234567 '), 'G-ABC1234567')
+  assert.equal(normalizeMeasurementId(' gtm-psx52559 '), 'GTM-PSX52559')
+
+  assert.deepEqual(buildGtagHeadTags(''), [])
+  const gaTags = buildGtagHeadTags('G-ABC1234567')
+  assert.equal(gaTags.length, 2)
+  assert.equal(gaTags[0]?.attrs?.src, 'https://www.googletagmanager.com/gtag/js?id=G-ABC1234567')
+  assert.ok(gaTags[1]?.children?.includes("gtag('config', 'G-ABC1234567')"))
+
+  const gtmTags = buildGtagHeadTags('GTM-PSX52559')
+  assert.equal(gtmTags.length, 2)
+  assert.ok(gtmTags[0]?.children?.includes("event: 'gtm.js'"))
+  assert.equal(gtmTags[1]?.attrs?.src, 'https://www.googletagmanager.com/gtm.js?id=GTM-PSX52559')
+
+  // Safe no-op in SSR / Node without window.gtag.
+  assert.doesNotThrow(() =>
+    trackEvent('studio_download', { platform: 'macOS', version: undefined }),
+  )
+
+  const calls: Array<unknown[]> = []
+  const previousWindow = (globalThis as Record<string, unknown>).window
+  ;(globalThis as Record<string, unknown>).window = {
+    gtag: (...args: unknown[]) => calls.push(args),
+  }
+  try {
+    trackEvent('studio_download', { platform: 'macOS', arch: 'arm64', version: undefined })
+    assert.deepEqual(calls, [['event', 'studio_download', { platform: 'macOS', arch: 'arm64' }]])
+  } finally {
+    if (previousWindow === undefined) delete (globalThis as Record<string, unknown>).window
+    else (globalThis as Record<string, unknown>).window = previousWindow
+  }
 })

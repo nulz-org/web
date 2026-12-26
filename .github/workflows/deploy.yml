@@ -40,6 +40,8 @@ jobs:
         run: npm run typecheck
 
       - name: Build and prerender
+        env:
+          VITE_GA_MEASUREMENT_ID: ${{ vars.VITE_GA_MEASUREMENT_ID }}
         run: npm run build
 
       - name: Run tests
