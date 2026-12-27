@@ -139,13 +139,14 @@ export function projectSeo(project: Project, organizationUrl: string): PageSeo {
         screenshot: image,
         keywords: project.keywords.join(', '),
         featureList: [
-          'ECU flashing (read, edit, write, verify)',
+          'ECU flashing (read, edit, write, verify) and Serial EEPROM read/write',
           'Live RAM tuning without reflashing',
+          'Multi-module DTC diagnostics, Freeze Frame, ECU ID/CVN, and LTV',
           'ROM map editing and 3D surface comparison',
-          'CAN, UDS, J2534, and K-Line telemetry logging and replay',
+          'Native SM2, gs_usb, PCAN, J2534, K-Line, and external sensor telemetry',
           'Customizable dashboards, gauges, and plots',
-          'Built-in AI agent and MCP server',
-          'Extensible ECU plugin architecture',
+          'Built-in AI agent (Claude Code, Codex, Cursor, Antigravity, OpenCode, Kimi) and 41-tool local MCP server',
+          'Extensible Plugin API v1.0, nulz-studio-sdk, and ECU packs',
         ],
         publisher: { '@id': `${siteOrigin}/#organization` },
       }

@@ -40,9 +40,11 @@ const groups = [
     'Checksums',
     'Verification',
     'Flash recovery',
-    'DTC manager',
-    'Readiness',
-    'Fuel trims',
+    'Serial EEPROM',
+    'Multi-module DTC',
+    'Freeze Frame',
+    'ECU ID & CVN',
+    'LTV & fuel trims',
   ],
   [
     'Telemetry',
@@ -99,12 +101,13 @@ const groups = [
     'Plugins',
     docs + 'plugins.md',
     'Catalog',
-    'ECU packs',
-    'Presets',
+    'nulz.vq',
+    'Subaru SSM2',
+    'Plugin API v1.0',
+    'nulz-studio-sdk',
     'ROM formats',
     'Protocol drivers',
     'AI tools',
-    'SDK',
     'Updates',
   ],
 ]
@@ -146,9 +149,9 @@ export function Overview() {
         </i>
         <strong>nulz studio</strong>
         <span>
-          AI agent · UI element picker
+          41 MCP tools · UI picker · ROM edits · CAN TX
           <br />
-          ROM edits · CAN requests
+          Claude Code · Codex · Cursor · Antigravity · OpenCode · Kimi
         </span>
       </a>
       {groups.map(([title, href, ...tools], i) => {
@@ -175,16 +178,13 @@ export function Overview() {
 }
 
 const connections = [
-  ['gs_usb', 'CANable · candleLight · Korlan USB-CAN', 'CANable · candleLight · Korlan'],
+  ['SM2', 'Scanmatik 2 / 2 Pro · Native USB', 'Scanmatik 2 / 2 Pro'],
+  ['gs_usb', 'CANable · candleLight · Korlan · hw ISO-TP', 'CANable · candleLight · Korlan'],
   ['PCAN', 'PEAK PCAN-USB'],
-  [
-    'J2534',
-    'Scanmatik SM2 / Pro · Tactrix OpenPort 2.0 · DrewTech Mongoose',
-    'Scanmatik · OpenPort · Mongoose',
-  ],
-  ['CAN', 'Kvaser · Vector · SocketCAN'],
-  ['SLCAN', 'Lawicel · Serial CAN'],
-  ['K-Line', 'VAG-KKL · FTDI'],
+  ['J2534', 'Tactrix OpenPort 2.0 · DrewTech Mongoose · SM2', 'OpenPort · Mongoose · SM2'],
+  ['CAN', 'Kvaser · Vector · SocketCAN · SLCAN', 'Kvaser · SocketCAN · SLCAN'],
+  ['K-Line', 'VAG-KKL · FTDI · SM2'],
+  ['Sensors', 'Innovate MTS · AEM Wideband · GPS · UDP', 'Innovate · AEM · GPS · UDP'],
 ]
 
 const dwellTicks = 40
@@ -195,11 +195,17 @@ export function Adapters() {
   const [selection, select] = useState<{ index: number; tick: number }>()
   const elapsed = (scene.tick - (selection?.tick ?? 0) + cycleTicks) % cycleTicks
   const current = scene.quiet
-    ? (selection?.index ?? 2)
+    ? (selection?.index ?? 0)
     : ((selection?.index ?? 0) + Math.floor(elapsed / dwellTicks)) % connections.length
   const [transport] = connections[current]
   const frame = wrap(scene.tick * 3)
-  const rate = transport === 'K-Line' ? '10.4k' : '500k'
+  const badge = transport === 'K-Line' ? 'KLINE' : transport === 'Sensors' ? 'EXT' : 'CAN'
+  const meta =
+    transport === 'K-Line'
+      ? '10.4k · 50.0 Hz'
+      : transport === 'Sensors'
+        ? 'Serial / CAN · 50.0 Hz'
+        : '500k · 50.0 Hz'
   return (
     <div ref={ref} className={styles.story} data-reveal="" data-running={scene.running}>
       <div className={`${styles.connected} ${styles.hardware}`}>
@@ -240,13 +246,7 @@ export function Adapters() {
             </div>
             <TimePlot title="Live channels" ids={[0, 1]} frame={frame} />
           </div>
-          <StatusFooter
-            badge={transport === 'K-Line' ? 'KLINE' : 'CAN'}
-            tone="ok"
-            source={transport}
-            meta={`${rate} · 50.0 Hz`}
-            right="Connected"
-          />
+          <StatusFooter badge={badge} tone="ok" source={transport} meta={meta} right="Connected" />
         </Window>
       </div>
       <p className={styles.caption}>
