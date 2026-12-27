@@ -11,6 +11,7 @@ import {
   trackEvent,
 } from '../src/analytics'
 import Home from '../src/pages/Home'
+import Timeline from '../src/pages/Timeline'
 import { home, organization, projects, resolveProject, site } from '../src/projects'
 import {
   absoluteUrl,
@@ -19,7 +20,9 @@ import {
   projectSeo,
   serializeJsonLd,
   siteOrigin,
+  timelineSeo,
 } from '../src/projects/seo'
+import { timelineData } from '../src/timeline/data'
 import { repository } from '../src/projects/studio/product'
 import { downloadOptions, parseRelease } from '../src/projects/studio/releases'
 import { edits, flashSize, flashState, phases } from '../src/projects/studio/flash'
@@ -67,6 +70,78 @@ test('the root renders the project router and slugs are unique', () => {
   for (const project of projects) {
     assert.ok(html.includes(`href="/${project.slug}/"`), project.slug)
     assert.ok(html.includes(`src="${project.logo}"`), project.logo)
+  }
+  assert.ok(html.includes('href="/timeline/"'), 'home should link to /timeline/')
+})
+
+test('timeline renders in SSR without browser globals and exposes expected modes', () => {
+  const html = renderToString(createElement(Timeline))
+  assert.equal(html.match(/<h1[ >]/g)?.length, 1)
+  assert.ok(html.includes('href="/"'))
+  assert.ok(html.includes('data-disp="therm"'), 'timeline should default to THERM mode')
+  assert.doesNotMatch(html, /aria-label="Heatmap toggle"/, 'HEAT switch should be removed')
+  assert.doesNotMatch(html, /aria-label="Back to nulz home"/, 'duplicate home hotspot removed')
+  const thermIdx = html.indexOf('>THERM<')
+  const cvbsIdx = html.indexOf('>CVBS<')
+  const naIdx = html.indexOf('>NA-589<')
+  assert.ok(
+    thermIdx > 0 && cvbsIdx > thermIdx && naIdx > cvbsIdx,
+    'DISP order: THERM, CVBS, NA-589',
+  )
+  assertLinkTargets(html)
+  assert.doesNotMatch(html, /[\u0400-\u04ff]/, 'timeline page must be strictly English')
+  assert.ok(timelineData.events.length >= 35)
+  assert.ok(timelineData.totals.tokensTotal > 50_000_000_000)
+  const meta = timelineSeo(site, organization)
+  assert.equal(meta.canonical, absoluteUrl('/timeline/'))
+})
+
+test('timeline dataset satisfies date, commit, token, and link invariants', () => {
+  const {
+    start,
+    end,
+    days,
+    tracks,
+    events,
+    links,
+    dailyCommits,
+    dailyTokM,
+    cumTokM,
+    cumOutM,
+    dailyModel,
+  } = timelineData
+  const startMs = Date.parse(`${start}T00:00:00Z`)
+  const endMs = Date.parse(`${end}T00:00:00Z`)
+  assert.equal(Math.round((endMs - startMs) / 86_400_000) + 1, days)
+  assert.equal(dailyTokM.length, days)
+  assert.equal(cumTokM.length, days)
+  assert.equal(cumOutM.length, days)
+  assert.equal(dailyModel.length, days)
+
+  let sumTracks = 0
+  for (const tr of tracks) {
+    const arr = dailyCommits[tr.id]
+    assert.equal(arr.length, days, `dailyCommits.${tr.id} length`)
+    const birthDay = Math.round((Date.parse(`${tr.birth}T00:00:00Z`) - startMs) / 86_400_000)
+    for (let d = 0; d < birthDay; d++) {
+      assert.equal(arr[d], 0, `${tr.id} must have 0 commits before birth (${tr.birth})`)
+    }
+    const trackSum = arr.reduce((a, b) => a + b, 0)
+    assert.equal(trackSum, tr.total, `${tr.id} total must match dailyCommits sum`)
+    sumTracks += trackSum
+  }
+  assert.equal(sumTracks, timelineData.totals.commits)
+
+  const eventIds = new Set<string>()
+  let prevDayFloat = -1
+  for (const ev of events) {
+    assert.ok(!eventIds.has(ev.id), `duplicate event id ${ev.id}`)
+    eventIds.add(ev.id)
+    assert.ok(ev.dayFloat > prevDayFloat, `events must be strictly monotonic (${ev.id})`)
+    prevDayFloat = ev.dayFloat
+  }
+  for (const [a, b] of links) {
+    assert.ok(eventIds.has(a) && eventIds.has(b), `invalid causal link ${a} -> ${b}`)
   }
 })
 
@@ -450,6 +525,12 @@ test('prerendered output contains full SEO metadata, JSON-LD, sitemap, robots, a
       ogImage: absoluteUrl(site.ogImage),
       type: 'WebSite',
     },
+    {
+      file: 'dist/timeline/index.html',
+      url: absoluteUrl('/timeline/'),
+      ogImage: absoluteUrl(site.ogImage),
+      type: 'WebPage',
+    },
     ...projects.map(project => ({
       file: `dist/${project.slug}/index.html`,
       url: absoluteUrl(`/${project.slug}/`),
@@ -496,15 +577,30 @@ test('prerendered output contains full SEO metadata, JSON-LD, sitemap, robots, a
 
   const homeHtml = readFileSync('dist/index.html', 'utf8')
   const studioHtml = readFileSync('dist/studio/index.html', 'utf8')
+  const timelineHtml = readFileSync('dist/timeline/index.html', 'utf8')
   const cssLinks = (html: string) =>
     Array.from(html.matchAll(/<link[^>]+rel="stylesheet"[^>]*href="([^"]+)"/g), m => m[1])
   const homeCss = cssLinks(homeHtml)
   const studioCss = cssLinks(studioHtml)
+  const timelineCss = cssLinks(timelineHtml)
   assert.ok(homeCss.length >= 1)
   assert.ok(studioCss.length > homeCss.length, 'studio should load its own split stylesheet')
+  assert.ok(timelineCss.length > homeCss.length, 'timeline should load its own split stylesheet')
+  assert.ok(
+    timelineCss[0]?.includes('/assets/index-'),
+    'base stylesheet must precede page stylesheet in prerendered HTML',
+  )
+  assert.ok(
+    studioCss[0]?.includes('/assets/index-'),
+    'base stylesheet must precede studio stylesheet in prerendered HTML',
+  )
   assert.ok(
     !homeCss.some(href => href.toLowerCase().includes('studio')),
     'home should not load studio CSS',
+  )
+  assert.ok(
+    !homeCss.some(href => href.toLowerCase().includes('timeline')),
+    'home should not load timeline CSS',
   )
   const studioCssContent = studioCss.map(href => readFileSync(`dist${href}`, 'utf8')).join('\n')
   const heroClass = studioHtml.match(/<section class="([^"]+)" data-section="hero"/)?.[1]

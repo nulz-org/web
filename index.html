@@ -15,6 +15,16 @@
         margin: 0;
       }
     </style>
+    <script>
+      document.documentElement.dataset.js = '1'
+      if (/^\/timeline\/?$/.test(location.pathname)) {
+        setTimeout(function () {
+          if (!document.querySelector('[data-theme="timeline"][data-engine="ready"]')) {
+            delete document.documentElement.dataset.js
+          }
+        }, 4000)
+      }
+    </script>
     <title>nulz</title>
   </head>
   <body>

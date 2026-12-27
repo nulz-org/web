@@ -1,4 +1,5 @@
 import type { Project } from './index'
+import { timelineData, timelineTitle } from '../timeline/data'
 
 export const siteOrigin = 'https://nulz.org'
 
@@ -194,6 +195,81 @@ export function projectSeo(project: Project, organizationUrl: string): PageSeo {
               '@type': 'ListItem',
               position: 2,
               name: project.name,
+              item: url,
+            },
+          ],
+        },
+      ],
+    },
+  }
+}
+
+export function timelineSeo(
+  site: {
+    name: string
+    icon: string
+    favicon32: string
+    appleIcon: string
+    ogImage: string
+    ogImageAlt: string
+  },
+  organizationUrl: string,
+): PageSeo {
+  const path = '/timeline/'
+  const url = absoluteUrl(path)
+  const title = timelineTitle
+  const totalCommits = timelineData.totals.commits.toLocaleString('en-US')
+  const totalTokensB = (timelineData.totals.tokensTotal / 1e9).toFixed(1)
+  const description = `Interactive engineering timeline of the nulz ecosystem: ${timelineData.days} days, ${totalCommits} commits, ${totalTokensB}B AI tokens across ${timelineData.modelEras.length} model eras, and ${timelineData.tracks.length} spawning hardware/software tracks.`
+  return {
+    path,
+    title,
+    description,
+    icon: site.icon,
+    favicon32: site.favicon32,
+    appleIcon: site.appleIcon,
+    ogImage: site.ogImage,
+    ogImageAlt: site.ogImageAlt,
+    themeColor: '#07060a',
+    keywords: [
+      'nulz timeline',
+      'ECU reverse engineering history',
+      'Hitachi SH7058',
+      'SH-4 assembly',
+      'AI coding telemetry',
+      'nulz studio',
+      'nulz vq',
+      'nulz 08it',
+    ],
+    canonical: url,
+    robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@graph': [
+        organizationNode(organizationUrl),
+        {
+          '@type': 'WebPage',
+          '@id': `${url}#webpage`,
+          url,
+          name: title,
+          description,
+          inLanguage: 'en',
+          isPartOf: { '@id': `${siteOrigin}/#website` },
+          about: { '@id': `${siteOrigin}/#organization` },
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            {
+              '@type': 'ListItem',
+              position: 1,
+              name: 'nulz',
+              item: `${siteOrigin}/`,
+            },
+            {
+              '@type': 'ListItem',
+              position: 2,
+              name: 'Timeline',
               item: url,
             },
           ],
