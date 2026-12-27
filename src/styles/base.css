@@ -33,6 +33,10 @@
 :root:has([data-theme='studio']) {
   background: var(--color-bg-deep);
 }
+:root:has([data-theme='timeline']) {
+  background: #07060a;
+  scroll-behavior: auto;
+}
 * {
   box-sizing: border-box;
 }
@@ -62,8 +66,7 @@ button:disabled {
   cursor: default;
   color: var(--color-text-disabled);
 }
-a:hover,
-button:enabled:hover {
+:where(a:hover, button:enabled:hover) {
   color: var(--color-white);
 }
 :focus-visible {

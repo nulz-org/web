@@ -2,12 +2,17 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import Home from './pages/Home'
 import { NotFound } from './pages/NotFound'
+import Timeline from './pages/Timeline'
 import { organization, projects, site } from './projects'
 
 export { organization, projects, site }
 
 export function renderHome() {
   return renderToString(createElement(Home))
+}
+
+export function renderTimeline() {
+  return renderToString(createElement(Timeline))
 }
 
 export function renderNotFound() {

@@ -30,6 +30,17 @@ async function start() {
     return
   }
 
+  if (path === '/timeline' || path === '/timeline/') {
+    const [{ default: Timeline }, { timelineTitle }] = await Promise.all([
+      import('./pages/Timeline'),
+      import('./timeline/data'),
+    ])
+    document.title = timelineTitle
+    setIcon(site.icon)
+    render(<Timeline />)
+    return
+  }
+
   const project = resolveProject(path)
   if (project) {
     const { default: Page } = await project.load()
@@ -44,4 +55,7 @@ async function start() {
   render(<NotFound />)
 }
 
-void start()
+void start().catch(err => {
+  delete document.documentElement.dataset.js
+  console.error(err)
+})

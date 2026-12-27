@@ -9,6 +9,7 @@ import {
   projectSeo,
   serializeJsonLd,
   siteOrigin,
+  timelineSeo,
   type PageSeo,
 } from '../src/projects/seo'
 import type { Project } from '../src/projects'
@@ -25,6 +26,7 @@ const ssrModule = (await import(pathToFileURL(resolve('.ssr/entry-server.js')).h
   projects: Project[]
   site: Parameters<typeof homeSeo>[0]
   renderHome: () => string
+  renderTimeline: () => string
   renderNotFound: () => string
   renderProject: (slug: string) => Promise<string>
 }
@@ -37,21 +39,25 @@ const manifest = JSON.parse(await readFile('dist/.vite/manifest.json', 'utf8')) 
 const assets = await readdir('dist/assets')
 const fonts = assets.filter(file => file.endsWith('.woff2')).sort()
 
+const baseScripts = new Set(Array.from(template.matchAll(/<script[^>]+src="([^"]+)"/g), m => m[1]))
+
 function collectEntryAssets(entryKey?: string) {
-  if (!entryKey || !manifest[entryKey])
-    return { js: undefined as string | undefined, css: [] as string[] }
+  if (!entryKey || !manifest[entryKey]) return { preloads: [] as string[], css: [] as string[] }
   const visited = new Set<string>()
+  const preloads = new Set<string>()
   const css = new Set<string>()
   const visit = (key: string) => {
     if (visited.has(key)) return
     visited.add(key)
     const entry = manifest[key]
     if (!entry) return
+    const href = `/${entry.file}`
+    if (!baseScripts.has(href)) preloads.add(href)
     for (const file of entry.css ?? []) css.add(`/${file}`)
     for (const dep of entry.imports ?? []) visit(dep)
   }
   visit(entryKey)
-  return { js: `/${manifest[entryKey].file}`, css: [...css] }
+  return { preloads: [...preloads], css: [...css] }
 }
 
 const baseCss = new Set(
@@ -59,7 +65,7 @@ const baseCss = new Set(
 )
 
 function renderDocument(seo: PageSeo, bodyHtml: string, entryKey?: string) {
-  const { js, css } = collectEntryAssets(entryKey)
+  const { preloads, css } = collectEntryAssets(entryKey)
   const extraCss = css.filter(href => !baseCss.has(href))
   const ogImageUrl = absoluteUrl(seo.ogImage)
   const head = renderToStaticMarkup(
@@ -92,9 +98,8 @@ function renderDocument(seo: PageSeo, bodyHtml: string, entryKey?: string) {
       <link rel="icon" type="image/png" sizes="32x32" href={seo.favicon32} />
       <link rel="icon" href="/favicon.ico" sizes="any" />
       <link rel="apple-touch-icon" sizes="180x180" href={seo.appleIcon} />
-      {js && <link rel="modulepreload" href={js} />}
-      {extraCss.map(href => (
-        <link key={href} rel="stylesheet" href={href} />
+      {preloads.map(href => (
+        <link key={href} rel="modulepreload" href={href} />
       ))}
       {fonts.map(font => (
         <link
@@ -108,6 +113,13 @@ function renderDocument(seo: PageSeo, bodyHtml: string, entryKey?: string) {
       ))}
     </>,
   )
+  const extraCssTags = renderToStaticMarkup(
+    <>
+      {extraCss.map(href => (
+        <link key={href} rel="stylesheet" href={href} />
+      ))}
+    </>,
+  )
   const ldScript = seo.jsonLd
     ? `<script type="application/ld+json">${serializeJsonLd(seo.jsonLd)}</script>`
     : ''
@@ -115,6 +127,7 @@ function renderDocument(seo: PageSeo, bodyHtml: string, entryKey?: string) {
     .replaceAll('#0d0f13', seo.themeColor)
     .replace(/<link rel="icon"[^>]*>\s*/, '')
     .replace('<title>nulz</title>', () => head + ldScript)
+    .replace('</head>', () => `${extraCssTags}</head>`)
     .replace('<div id="root"></div>', () => `<div id="root">${bodyHtml}</div>`)
 }
 
@@ -122,6 +135,7 @@ function buildSitemap() {
   const lastmod = new Date().toISOString().slice(0, 10)
   const urls = [
     { loc: `${siteOrigin}/`, changefreq: 'weekly', priority: '1.0' },
+    { loc: absoluteUrl('/timeline/'), changefreq: 'weekly', priority: '0.8' },
     ...ssrModule.projects.map(project => ({
       loc: absoluteUrl(`/${project.slug}/`),
       changefreq: project.slug === 'studio' ? 'weekly' : 'monthly',
@@ -152,6 +166,15 @@ for (const project of ssrModule.projects) {
   await writeFile(`dist/${project.slug}/index.html`, html)
 }
 
+await mkdir('dist/timeline', { recursive: true })
+await writeFile(
+  'dist/timeline/index.html',
+  renderDocument(
+    timelineSeo(ssrModule.site, ssrModule.organization),
+    ssrModule.renderTimeline(),
+    'src/pages/Timeline.tsx',
+  ),
+)
 await writeFile(
   'dist/index.html',
   renderDocument(
