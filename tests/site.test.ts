@@ -330,6 +330,7 @@ test('all adapter types are selectable and their models are visible', async () =
   const { Adapters } = await import('../src/projects/studio/Overview')
   const html = renderToString(createElement(Adapters))
   for (const name of [
+    'SM2',
     'CANable',
     'PCAN-USB',
     'Scanmatik',
@@ -340,12 +341,16 @@ test('all adapter types are selectable and their models are visible', async () =
     'SocketCAN',
     'SLCAN',
     'K-Line',
+    'Innovate',
+    'AEM',
+    'GPS',
+    'UDP',
   ]) {
     assert.ok(html.includes(name), name)
   }
   assert.doesNotMatch(html, /Windows|macOS|Linux/)
   assert.equal(html.match(/<button[^>]+aria-pressed="true"/g)?.length, 1)
-  assert.equal(html.match(/<button[^>]+aria-pressed="false"/g)?.length, 5)
+  assert.equal(html.match(/<button[^>]+aria-pressed="false"/g)?.length, 6)
 })
 
 test('the spark advance display tracks the active cells and changes only after RAM sync', async () => {

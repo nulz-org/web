@@ -537,7 +537,7 @@ export function Assistant() {
       <p className={styles.caption}>
         {can
           ? 'Simulated vehicle. Sending a real CAN command requires operator confirmation and vehicle-specific support.'
-          : 'Scripted examples with a sample log and ROM. Studio connects to the local AI client you choose.'}
+          : 'Scripted examples with a sample log and ROM. Connects to your local AI agent over MCP.'}
       </p>
     </div>
   )

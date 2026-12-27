@@ -56,7 +56,7 @@ const chapters: Chapter[] = [
       </>
     ),
     description:
-      'Ask the agent to build a dashboard, match log data to map cells or review your ROM edits.',
+      'Connect Claude Code, Codex, Cursor, Antigravity, OpenCode, or Kimi to 41 local MCP tools to build dashboards, correlate logs with maps, run diagnostics, and review ROM edits.',
     demo: <Assistant />,
   },
   {

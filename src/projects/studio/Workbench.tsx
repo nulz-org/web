@@ -199,9 +199,6 @@ export function Workspace() {
           <a href="#flashing" className={styles.tbBtn}>
             <StudioIcon name="chip" size={11} /> Flasher
           </a>
-          <a href="#live" className={styles.tbBtn}>
-            <i className={styles.liveDotIcon} aria-hidden="true" /> Live
-          </a>
           <a href="#layouts" className={styles.tbBtn}>
             <StudioIcon name="gear" size={11} /> Settings
           </a>
