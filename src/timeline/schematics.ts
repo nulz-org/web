@@ -193,30 +193,69 @@ export function drawStationSchematic(
       170,
     )
   } else if (viz === 'boot-recover') {
-    // SH-2E BRA delay-slot MOV.L @(PC) trap (AFAC D304) + 3 bricked ECUs + 250 Hz Arduino WDT rig
-    const lw = Math.floor((iw - 6) * 0.52)
+    // SH-2E BRA delay-slot MOV.L @(PC) trap (AFAC D304) + 3 bricked ECUs (skulls) + 250 Hz Arduino WDT rig
+    const lw = Math.floor((iw - 6) * 0.54)
     const rx = ix + lw + 6
     const rw = iw - lw - 6
-    const trapFlash = Math.floor(tSec * 3.0) % 2 === 0
+    const cycle = tSec % 5.0
+    const recIdx = cycle < 2.2 ? 0 : cycle < 3.1 ? 1 : cycle < 4.0 ? 2 : 3
+    const trapFlash = recIdx === 0 && Math.floor(tSec * 4.0) % 2 === 0
 
     // Left top: SH-2E pipeline trap
-    s.strokeRect(ix, iy, lw, 29, sc(165))
-    s.text(ix + 4, iy + 3, 'BRA +N', sc(200))
-    s.text(ix + lw - 28, iy + 3, 'AFAC', sc(160))
-    s.strokeRect(ix + 3, iy + 13, lw - 6, 13, sc(trapFlash ? 255 : 170))
-    s.heatRect(ix + 4, iy + 14, lw - 8, 11, (trapFlash ? 0.46 : 0.24) * focus)
-    s.text(ix + 6, iy + 16, fitText('MOV.L (PC) D304', 'MOV.L  D304', lw - 12), sc(255))
+    s.strokeRect(ix, iy, lw, 25, sc(165))
+    s.text(ix + 4, iy + 2, 'BRA +N', sc(200))
+    s.text(ix + lw - 27, iy + 2, 'AFAC', sc(160))
+    s.strokeRect(ix + 3, iy + 11, lw - 6, 11, sc(trapFlash ? 255 : 175))
+    s.heatRect(ix + 4, iy + 12, lw - 8, 9, (trapFlash ? 0.48 : 0.28) * focus)
+    s.text(ix + 6, iy + 13, fitText('MOV.L (PC) D304', 'MOV.L D304', lw - 12), sc(255))
 
-    // Left bottom: 3 ECU recovery slots
+    // Left bottom: 3 ECU slots (skull & crossbones while bricked -> checkmark + OK when WDT recovers)
+    const SKULL_19X11 = [
+      '22.....11111.....22',
+      '222..111111111..222',
+      '..2.11111111111.2..',
+      '....11___1___11....',
+      '....11___1___11....',
+      '....11111_11111....',
+      '.....111111111.....',
+      '...2..1111111..2...',
+      '..2...1_1_1_1...2..',
+      '222...1_1_1_1...222',
+      '22...............22',
+    ]
     const ecuW = Math.floor((lw - 4) / 3)
-    const recIdx = Math.floor(tSec * 1.4) % 4
     for (let i = 0; i < 3; i++) {
       const ex = ix + i * (ecuW + 2)
       const ok = i < recIdx
-      s.strokeRect(ex, iy + 32, ecuW, 18, sc(ok ? 245 : 115))
-      if (ok) s.heatRect(ex + 1, iy + 33, ecuW - 2, 16, 0.42 * focus)
-      s.text(ex + 3, iy + 34, `ECU${i + 1}`, sc(ok ? 255 : 175))
-      s.text(ex + 3, iy + 42, ok ? 'OK' : 'BRK', sc(ok ? 245 : 140))
+      const cx = ex + (ecuW >> 1)
+      // Fault tap from MOV.L trap into each ECU
+      s.vline(cx, iy + 25, iy + 26, sc(ok ? 90 : trapFlash ? 255 : 165))
+      s.strokeRect(ex, iy + 27, ecuW, 25, sc(ok ? 245 : trapFlash ? 235 : 155))
+      if (!ok) {
+        s.heatRect(ex + 1, iy + 28, ecuW - 2, 23, (trapFlash ? 0.44 : 0.34) * focus)
+      }
+      const lbl = `ECU${i + 1}`
+      s.text(ex + Math.floor((ecuW - s.textWidth(lbl)) / 2), iy + 29, lbl, sc(ok ? 250 : 230))
+      if (ok) {
+        // Pixel checkmark (7x7) + OK
+        const gx = ex + Math.floor((ecuW - 21) / 2)
+        const gy = iy + 40
+        s.line(gx, gy + 3, gx + 2, gy + 5, sc(255))
+        s.line(gx + 2, gy + 5, gx + 6, gy + 1, sc(255))
+        s.text(gx + 9, gy, 'OK', sc(255))
+      } else {
+        const sx = ex + Math.floor((ecuW - 19) / 2)
+        const sy = iy + 38
+        for (let r = 0; r < SKULL_19X11.length; r++) {
+          const row = SKULL_19X11[r]
+          for (let c = 0; c < row.length; c++) {
+            const ch = row[c]
+            if (ch === '1') s.set(sx + c, sy + r, sc(255))
+            else if (ch === '2') s.set(sx + c, sy + r, sc(175))
+            else if (ch === '_') s.clearRect(sx + c, sy + r, 1, 1, true)
+          }
+        }
+      }
     }
 
     // Right top: 250 Hz Arduino WDT square wave
@@ -232,12 +271,17 @@ export function drawStationSchematic(
       if (px > 0 && hi !== prevHi) s.vline(rx + 3 + px, wYHi, wYLo, sc(220))
       prevHi = hi
     }
+    // WDT recovery link bridge toward ECU row during recovery phase
+    if (recIdx > 0) {
+      s.hline(ix + lw, rx - 1, iy + 39, sc(240))
+      s.set(ix + lw + 2, iy + 38, sc(220))
+      s.set(ix + lw + 2, iy + 40, sc(220))
+    }
 
     // Right bottom: GDB 16.3 + 5 patches
-    s.strokeRect(rx, iy + 31, rw - 1, 19, sc(215))
-    s.heatRect(rx + 1, iy + 32, rw - 3, 17, 0.32 * focus)
+    s.strokeRect(rx, iy + 30, rw - 1, 22, sc(200))
     s.text(rx + 4, iy + 33, 'GDB 16.3 +5P', sc(250))
-    s.text(rx + 4, iy + 41, 'SH-ELF-RUN', sc(185))
+    s.text(rx + 4, iy + 43, 'SH-ELF-RUN', sc(195))
     footText(
       '3 BRICKS SAVED · ARDUINO 250HZ WDT · GDB16 +5P',
       '3 BRICKS · 250HZ WDT · GDB16 +5P',
@@ -411,7 +455,7 @@ export function drawStationSchematic(
       170,
     )
   } else if (viz === 'oss-catalyst') {
-    // Private CI billing wall -> public nulz-org open-source split + 1,800 semantic renames
+    // Private CI quota -> public nulz-org open-source release + 1,800 semantic renames
     const leftW = Math.min(86, Math.floor(iw * 0.3))
     const gap1 = Math.max(10, Math.min(18, Math.floor(iw * 0.06)))
     const midW = Math.min(82, Math.floor(iw * 0.3))
@@ -431,7 +475,7 @@ export function drawStationSchematic(
     s.heatRect(mx + 1, iy + 3, midW - 2, 12, 0.48 * focus)
     s.text(mx + 5, iy + 6, 'NULZ-ORG', sc(255))
     s.text(mx + 5, iy + 20, compactOss ? 'PUBLIC' : 'PUBLIC GIT', sc(210))
-    s.text(mx + 5, iy + 32, compactOss ? 'CLEAN GIT' : 'CLEAN HIST', sc(175))
+    s.text(mx + 5, iy + 32, compactOss ? 'OPEN CI' : 'VERIFY CI', sc(175))
 
     const rx = mx + midW + 6
     const rw = iw - (rx - ix)
@@ -440,10 +484,10 @@ export function drawStationSchematic(
     s.text(rx, iy + 15, `${renamed}+ SYM`, sc(250))
     s.strokeRect(rx, iy + 27, rw - 2, 8, sc(110))
     s.fillRect(rx + 2, iy + 29, Math.round(((rw - 6) * renamed) / 1850), 4, sc(245))
-    s.text(rx, iy + 39, '0 BINARIES', sc(175))
+    s.text(rx, iy + 39, 'SEMANTIC', sc(175))
     footText(
-      'PRIV CI WALL -> PUBLIC NULZ-ORG · 1,800+ SYM',
-      'CI WALL -> NULZ-ORG · 1,800+ SYM',
+      'PRIV CI QUOTA -> PUBLIC NULZ-ORG · 1,800+ SYM',
+      'CI QUOTA -> NULZ-ORG · 1,800+ SYM',
       170,
     )
   } else if (viz === 'pld-usb') {

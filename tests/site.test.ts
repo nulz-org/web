@@ -166,7 +166,12 @@ test('timeline schematics stay inside their frame across narrow mobile widths', 
     const surf = new PixelSurface(surfW, surfH)
 
     for (const st of STATIONS) {
-      const phases = st.viz === 'tcm-mpc555' ? [0.2, 1.5, 2.8, 4.1, 5.4] : [0.35, 1.85]
+      const phases =
+        st.viz === 'tcm-mpc555'
+          ? [0.2, 1.5, 2.8, 4.1, 5.4]
+          : st.viz === 'boot-recover'
+            ? [0.35, 2.5, 4.4]
+            : [0.35, 1.85]
       for (const tSec of phases) {
         surf.clear()
         drawStationSchematic(surf, padX, padY, w, h, st, tSec, 1)
