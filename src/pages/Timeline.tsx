@@ -17,6 +17,7 @@ export default function Timeline() {
   const [playing, setPlaying] = useState(false)
 
   const rootRef = useRef<HTMLDivElement>(null)
+  const viewportRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const scrollDriverRef = useRef<HTMLDivElement>(null)
   const sceneDomRef = useRef<HTMLDivElement>(null)
@@ -25,10 +26,11 @@ export default function Timeline() {
 
   useEffect(() => {
     const rootEl = rootRef.current
+    const viewportEl = viewportRef.current
     const canvas = canvasRef.current
     const scrollDriver = scrollDriverRef.current
     const sceneDom = sceneDomRef.current
-    if (!rootEl || !canvas || !scrollDriver || !sceneDom) return
+    if (!rootEl || !viewportEl || !canvas || !scrollDriver || !sceneDom) return
 
     const params = new URLSearchParams(window.location.search)
     const dispParam = params.get('disp')
@@ -43,6 +45,7 @@ export default function Timeline() {
     const els = STATIONS.map((_, i) => stationRefs.current[i]!).filter(Boolean)
     const handle = mountTimelineEngine({
       rootEl,
+      viewportEl,
       canvas,
       scrollDriver,
       sceneDom,
@@ -79,7 +82,7 @@ export default function Timeline() {
     <div className={styles.root} ref={rootRef} data-theme="timeline" data-disp={disp}>
       <div className={styles.scrollDriver} ref={scrollDriverRef} />
 
-      <div className={styles.viewport}>
+      <div className={styles.viewport} ref={viewportRef}>
         <canvas
           ref={canvasRef}
           className={styles.stage}
@@ -110,7 +113,7 @@ export default function Timeline() {
                   className={styles.stationCopy}
                   onMouseEnter={() => engineRef.current?.setHoverIdx(st.idx)}
                   onMouseLeave={() => engineRef.current?.setHoverIdx(-1)}
-                  onClick={() => engineRef.current?.scrollToStation(st.idx)}
+                  onClick={() => engineRef.current?.scrollToStation(st.idx, false, true)}
                 >
                   <div className={styles.stMeta}>
                     <div className={styles.stMetaLeft}>
@@ -137,7 +140,7 @@ export default function Timeline() {
                       <strong>[D]</strong> DISP
                     </span>
                     <span className={styles.mobHint}>
-                      SCROLL · TAP CHANNELS · <strong>PLAY</strong> CRUISE
+                      SWIPE · DRAG LEFT RAIL · <strong>PLAY</strong>
                     </span>
                     <div className={styles.stLinks}>
                       <button
@@ -166,7 +169,7 @@ export default function Timeline() {
                   className={styles.stationCopy}
                   onMouseEnter={() => engineRef.current?.setHoverIdx(st.idx)}
                   onMouseLeave={() => engineRef.current?.setHoverIdx(-1)}
-                  onClick={() => engineRef.current?.scrollToStation(st.idx)}
+                  onClick={() => engineRef.current?.scrollToStation(st.idx, false, true)}
                 >
                   <div className={styles.stMeta}>
                     <div className={styles.stMetaLeft}>
@@ -223,6 +226,17 @@ export default function Timeline() {
                     <div className={styles.stLinks}>
                       <button
                         type="button"
+                        className={`${styles.jumpBtn} ${styles.mobStep}`}
+                        aria-label="Previous milestone"
+                        onClick={ev => {
+                          ev.stopPropagation()
+                          engineRef.current?.stepStation(-1)
+                        }}
+                      >
+                        &lt;- PREV
+                      </button>
+                      <button
+                        type="button"
                         className={`${styles.jumpBtn} ${styles.jumpPrimary}`}
                         onClick={ev => {
                           ev.stopPropagation()
@@ -257,7 +271,7 @@ export default function Timeline() {
                 className={styles.stationCopy}
                 onMouseEnter={() => engineRef.current?.setHoverIdx(st.idx)}
                 onMouseLeave={() => engineRef.current?.setHoverIdx(-1)}
-                onClick={() => engineRef.current?.scrollToStation(st.idx)}
+                onClick={() => engineRef.current?.scrollToStation(st.idx, false, true)}
               >
                 <div className={styles.stMeta}>
                   <div className={styles.stMetaLeft}>
@@ -284,7 +298,7 @@ export default function Timeline() {
                       aria-label="Previous milestone"
                       onClick={ev => {
                         ev.stopPropagation()
-                        engineRef.current?.scrollToStation(st.idx - 1)
+                        engineRef.current?.stepStation(-1)
                       }}
                     >
                       &lt;- PREV
@@ -295,7 +309,7 @@ export default function Timeline() {
                       aria-label="Next milestone"
                       onClick={ev => {
                         ev.stopPropagation()
-                        engineRef.current?.scrollToStation(st.idx + 1)
+                        engineRef.current?.stepStation(1)
                       }}
                     >
                       NEXT -&gt;
@@ -333,7 +347,7 @@ export default function Timeline() {
           })}
         </div>
 
-        <div className={styles.topHud}>
+        <div className={styles.topHud} data-hud="true">
           <a href={home} className={styles.backLink}>
             &lt;- HOME
           </a>
