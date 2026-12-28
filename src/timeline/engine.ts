@@ -212,7 +212,7 @@ export const STATIONS: StationMeta[] = [
     rightY: (EVENTS.length + 1) * STATION_PITCH,
     day: TOTAL_DAYS - 1,
     event: null,
-    viz: 'web-topo',
+    viz: 'eco-topo',
     trackIdx: 5,
   },
 ]
