@@ -37,6 +37,10 @@
   background: #07060a;
   scroll-behavior: auto;
 }
+:root:has([data-theme='timeline'][data-touch='1']) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 * {
   box-sizing: border-box;
 }
