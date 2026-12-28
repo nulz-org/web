@@ -18,7 +18,7 @@ export default function Timeline() {
 
   const rootRef = useRef<HTMLDivElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const stageHostRef = useRef<HTMLDivElement>(null)
   const scrollDriverRef = useRef<HTMLDivElement>(null)
   const sceneDomRef = useRef<HTMLDivElement>(null)
   const railScrubRef = useRef<HTMLDivElement>(null)
@@ -29,7 +29,7 @@ export default function Timeline() {
   useEffect(() => {
     const rootEl = rootRef.current
     const viewportEl = viewportRef.current
-    const canvas = canvasRef.current
+    const stageHostEl = stageHostRef.current
     const scrollDriver = scrollDriverRef.current
     const sceneDom = sceneDomRef.current
     const railScrubEl = railScrubRef.current
@@ -37,7 +37,7 @@ export default function Timeline() {
     if (
       !rootEl ||
       !viewportEl ||
-      !canvas ||
+      !stageHostEl ||
       !scrollDriver ||
       !sceneDom ||
       !railScrubEl ||
@@ -60,7 +60,8 @@ export default function Timeline() {
     const handle = mountTimelineEngine({
       rootEl,
       viewportEl,
-      canvas,
+      stageHostEl,
+      stageClassName: styles.stage,
       scrollDriver,
       sceneDom,
       railScrubEl,
@@ -85,9 +86,7 @@ export default function Timeline() {
   }
 
   function handleTogglePlay() {
-    const next = !playing
-    setPlaying(next)
-    engineRef.current?.setPlaying(next)
+    engineRef.current?.togglePlaying()
   }
 
   const totalCommits = timelineData.totals.commits.toLocaleString('en-US')
@@ -100,11 +99,7 @@ export default function Timeline() {
 
       <div className={styles.viewport} ref={viewportRef}>
         <div className={styles.lvhProbe} ref={lvhProbeRef} aria-hidden="true" />
-        <canvas
-          ref={canvasRef}
-          className={styles.stage}
-          aria-label="Interactive nulz project chronograph"
-        />
+        <div className={styles.stageHost} ref={stageHostRef} />
         <div className={styles.displayFx} aria-hidden="true" />
         <div className={styles.bootOverlay} aria-hidden="true">
           <div className={styles.bootBox}>

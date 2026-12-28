@@ -36,25 +36,36 @@ export function drawStationSchematic(
   s.brackets(x0, y0, w, h, 7, sc(235))
   s.hline(x0 + 2, x0 + w - 3, y0 + 13, sc(68))
 
+  const ix = x0 + 6
+  const iy = y0 + 16
+  const iw = w - 12
+  const ih = h - 20
+
   const totalTokensB = (timelineData.totals.tokensTotal / 1e9).toFixed(1)
   const peakTokM = Math.max(1, timelineData.totals.peakDayTokensB * 1000)
-  const hdrL = e
+  const wideHdrL = e
     ? `SIG ${String(st.idx).padStart(2, '0')} // ${TRACK_MAP[e.track].code}`
     : st.key === 'intro'
       ? 'SIG 00 // CARRIER BOOT'
       : `SIG ${String(st.idx).padStart(2, '0')} // LIVE ECOSYSTEM`
+  const shortHdrL = e
+    ? wideHdrL
+    : st.key === 'intro'
+      ? 'SIG 00 // BOOT'
+      : `SIG ${String(st.idx).padStart(2, '0')} // ECOSYSTEM`
   const hdrR = e
     ? `${e.date} ${e.kind}`
     : st.key === 'intro'
       ? `${timelineData.days}D · ${totalTokensB}B TOK`
       : `${timelineData.end} ALL`
+  const hdrL = s.textWidth(wideHdrL) + s.textWidth(hdrR) + 8 <= iw ? wideHdrL : shortHdrL
   s.text(x0 + 6, y0 + 4, hdrL, sc(245))
   s.text(x0 + w - s.textWidth(hdrR) - 6, y0 + 4, hdrR, sc(170))
 
-  const ix = x0 + 6
-  const iy = y0 + 16
-  const iw = w - 12
-  const ih = h - 20
+  const fitText = (wide: string, narrow: string, maxW = iw - 4) =>
+    s.textWidth(wide) <= maxW ? wide : narrow
+  const footText = (wide: string, narrow: string, v: number) =>
+    s.text(ix + 2, iy + ih - 8, fitText(wide, narrow), sc(v))
 
   if (viz === 'intro-boot') {
     for (let g = 1; g < 4; g++) s.hline(ix, ix + iw - 1, iy + (((ih * g) / 4) | 0), sc(24), 3)
@@ -158,37 +169,44 @@ export function drawStationSchematic(
     s.text(ix + 2, iy + ih - 8, 'THINKPAD 365ED -> 08IT APP.BIN DUMP', sc(165))
   } else if (viz === 'sh4-qemu') {
     // Dual-CPU Renesas SH7770 <-> NEC V850ES + 31-slot AFCAN0 meter!
-    s.strokeRect(ix, iy + 2, 82, 42, sc(215))
-    s.text(ix + 6, iy + 7, 'SH7770 SH4', sc(250))
-    s.text(ix + 6, iy + 19, 'VXWORKS', sc(170))
-    s.text(ix + 6, iy + 31, '57,892 FNS', sc(200))
+    const b1W = Math.min(82, Math.floor(iw * 0.31))
+    const gap1 = Math.max(12, Math.min(32, Math.floor(iw * 0.1)))
+    const b2W = Math.min(74, Math.floor(iw * 0.28))
+    const compactCpu = b1W < 76
+    s.strokeRect(ix, iy + 2, b1W, 42, sc(215))
+    s.text(ix + 5, iy + 7, compactCpu ? 'SH7770' : 'SH7770 SH4', sc(250))
+    s.text(ix + 5, iy + 19, 'VXWORKS', sc(170))
+    s.text(ix + 5, iy + 31, compactCpu ? '57.9K FN' : '57,892 FNS', sc(200))
 
-    const mx = ix + 114
-    s.strokeRect(mx, iy + 2, 74, 42, sc(175))
-    s.text(mx + 5, iy + 7, 'NEC V850ES', sc(240))
-    s.text(mx + 5, iy + 19, '32 MHZ SUB', sc(165))
-    s.text(mx + 5, iy + 31, '31 RX SLOTS', sc(195))
+    const mx = ix + b1W + gap1
+    s.strokeRect(mx, iy + 2, b2W, 42, sc(175))
+    s.text(mx + 4, iy + 7, compactCpu ? 'V850ES' : 'NEC V850ES', sc(240))
+    s.text(mx + 4, iy + 19, compactCpu ? '32MHZ SUB' : '32 MHZ SUB', sc(165))
+    s.text(mx + 4, iy + 31, compactCpu ? '31 SLOTS' : '31 RX SLOTS', sc(195))
 
     // UART 230.4k bridge
-    s.hline(ix + 82, mx, iy + 18, sc(175))
-    s.hline(ix + 82, mx, iy + 28, sc(110), 2)
-    const ux = ix + 84 + (((tSec * 28) % 26) | 0)
+    s.hline(ix + b1W, mx, iy + 18, sc(175))
+    s.hline(ix + b1W, mx, iy + 28, sc(110), 2)
+    const ux = ix + b1W + 2 + (((tSec * 28) % Math.max(4, gap1 - 5)) | 0)
     s.fillRect(ux, iy + 16, 3, 4, sc(255))
 
     // Right: 31-slot AFCAN0 matrix
-    const rx = mx + 82
-    s.text(rx, iy + 2, 'AFCAN0 31', sc(235))
+    const rx = mx + b2W + 6
+    const rw = Math.max(48, iw - (rx - ix))
+    s.text(rx, iy + 2, fitText('AFCAN0 31', 'AFCAN 31', rw), sc(235))
+    const cellStep = Math.max(6, Math.min(9, Math.floor(rw / 8)))
+    const cellW = Math.max(4, cellStep - 2)
     for (let i = 0; i < 32; i++) {
-      const cx = rx + (i % 8) * 9
+      const cx = rx + (i % 8) * cellStep
       const cy = iy + 13 + Math.floor(i / 8) * 8
       const occ = i < 21
       const custom = i >= 21 && i < 31 && i - 21 <= Math.floor((tSec * 4) % 10)
-      if (i === 31) s.fillRect(cx, cy, 7, 6, sc(255))
-      else if (custom) s.heatRect(cx, cy, 7, 6, 0.85 * focus)
-      else if (occ) s.fillRect(cx, cy, 7, 6, sc(125))
-      else s.strokeRect(cx, cy, 7, 6, sc(55))
+      if (i === 31) s.fillRect(cx, cy, cellW, 6, sc(255))
+      else if (custom) s.heatRect(cx, cy, cellW, 6, 0.85 * focus)
+      else if (occ) s.fillRect(cx, cy, cellW, 6, sc(125))
+      else s.strokeRect(cx, cy, cellW, 6, sc(55))
     }
-    s.text(ix + 2, iy + ih - 8, 'QEMU SH7751R · 1.37M XREFS · XANAVI>', sc(165))
+    footText('QEMU SH7751R · 1.37M XREFS · XANAVI>', 'QEMU SH4 · 1.37M XREFS · XANAVI>', 165)
   } else if (viz === 'ai-factory') {
     // Real agentsview daily token histogram + 3-family model mix bars!
     const histW = Math.floor(iw * 0.62)
@@ -226,29 +244,35 @@ export function drawStationSchematic(
       s.fillRect(rx + 22, by + 2, Math.round((bw2 - 2) * bars[i][1]), 3, sc(i === 0 ? 250 : 195))
       s.text(rx + rw - 17, by, bars[i][2], sc(160))
     }
-    s.text(ix + 2, iy + ih - 8, '5 WORKERS · 40.5K MSGS · 14 DAYS > 1B TOK', sc(170))
+    footText(
+      '5 WORKERS · 40.5K MSGS · 14 DAYS > 1B TOK',
+      '5 WORKERS · 40.5K MSG · 14D > 1B TOK',
+      170,
+    )
   } else if (viz === 'oss-catalyst') {
     // Private CI billing wall -> public nulz-org open-source split + 1,800 semantic renames
-    const leftW = 86
+    const leftW = Math.min(86, Math.floor(iw * 0.3))
+    const gap1 = Math.max(10, Math.min(18, Math.floor(iw * 0.06)))
+    const midW = Math.min(82, Math.floor(iw * 0.3))
+    const compactOss = leftW < 74
     s.strokeRect(ix, iy + 2, leftW, 44, sc(135))
     s.heatRect(ix + 1, iy + 3, leftW - 2, 12, 0.45 * focus)
-    s.text(ix + 5, iy + 6, 'CI CAP HIT', sc(255))
-    s.text(ix + 5, iy + 20, 'PRIV QUOTA', sc(175))
-    s.text(ix + 5, iy + 32, 'ISSUE #94', sc(215))
+    s.text(ix + 4, iy + 6, compactOss ? 'CI CAP' : 'CI CAP HIT', sc(255))
+    s.text(ix + 4, iy + 20, compactOss ? 'PRIV CAP' : 'PRIV QUOTA', sc(175))
+    s.text(ix + 4, iy + 32, 'ISSUE #94', sc(215))
 
-    const mx = ix + leftW + 18
-    const midW = 82
+    const mx = ix + leftW + gap1
     s.hline(ix + leftW, mx, iy + 24, sc(220))
     const pu = (tSec * 1.9) % 1
-    s.circle(Math.round(ix + leftW + 18 * pu), iy + 24, 2, sc(255), true)
+    s.circle(Math.round(ix + leftW + gap1 * pu), iy + 24, 2, sc(255), true)
 
     s.strokeRect(mx, iy + 2, midW, 44, sc(235))
     s.heatRect(mx + 1, iy + 3, midW - 2, 12, 0.48 * focus)
-    s.text(mx + 6, iy + 6, 'NULZ-ORG', sc(255))
-    s.text(mx + 6, iy + 20, 'PUBLIC GIT', sc(210))
-    s.text(mx + 6, iy + 32, 'CLEAN HIST', sc(175))
+    s.text(mx + 5, iy + 6, 'NULZ-ORG', sc(255))
+    s.text(mx + 5, iy + 20, compactOss ? 'PUBLIC' : 'PUBLIC GIT', sc(210))
+    s.text(mx + 5, iy + 32, compactOss ? 'CLEAN GIT' : 'CLEAN HIST', sc(175))
 
-    const rx = mx + midW + 10
+    const rx = mx + midW + 6
     const rw = iw - (rx - ix)
     const renamed = 1520 + Math.floor((Math.sin(tSec * 1.2) + 1) * 0.5 * 310)
     s.text(rx, iy + 3, 'RENAMES', sc(235))
@@ -256,7 +280,11 @@ export function drawStationSchematic(
     s.strokeRect(rx, iy + 27, rw - 2, 8, sc(110))
     s.fillRect(rx + 2, iy + 29, Math.round(((rw - 6) * renamed) / 1850), 4, sc(245))
     s.text(rx, iy + 39, '0 BINARIES', sc(175))
-    s.text(ix + 2, iy + ih - 8, 'PRIV CI WALL -> PUBLIC NULZ-ORG · 1,800+ SYM', sc(170))
+    footText(
+      'PRIV CI WALL -> PUBLIC NULZ-ORG · 1,800+ SYM',
+      'CI WALL -> NULZ-ORG · 1,800+ SYM',
+      170,
+    )
   } else if (viz === 'pld-usb') {
     // 14-byte surgical PLD object 5 -> USB patch inside 35 MiB APP.BIN + atomic tas.b lock
     const barW = iw - 2
@@ -271,100 +299,122 @@ export function drawStationSchematic(
       s.fillRect(sx, iy + 4, 6, 14, sc(isH ? 255 : 195))
     }
     const ly = iy + 27
-    s.strokeRect(ix, ly, 134, 24, sc(185))
-    s.text(ix + 5, ly + 4, 'OBJ 5 -> USB /X', sc(245))
-    s.text(ix + 5, ly + 14, 'OBJ 6 DVD GUARD', sc(165))
+    const lw = Math.min(134, Math.floor((iw - 6) * 0.5))
+    s.strokeRect(ix, ly, lw, 24, sc(185))
+    s.text(ix + 4, ly + 4, 'OBJ 5 -> USB /X', sc(245))
+    s.text(ix + 4, ly + 14, 'OBJ 6 DVD GUARD', sc(165))
 
-    const rx = ix + 142
-    const rw = iw - 144
+    const rx = ix + lw + 6
+    const rw = iw - lw - 6
     s.strokeRect(rx, ly, rw, 24, sc(215))
     const locked = Math.floor(tSec * 2.0) % 2 === 0
     if (locked) s.heatRect(rx + 1, ly + 1, rw - 2, 11, 0.45 * focus)
-    s.text(rx + 5, ly + 4, locked ? 'SH4 TAS.B LOCK' : 'MFM1 V5 GUARD', sc(250))
-    s.text(rx + 5, ly + 14, '5 F32 PTR SAFE', sc(180))
-    s.text(ix + 2, iy + ih - 8, '13 CHANGED BYTES · NO DVD · NO REBOOT LOOP', sc(170))
+    s.text(rx + 4, ly + 4, locked ? 'SH4 TAS.B LOCK' : 'MFM1 V5 GUARD', sc(250))
+    s.text(rx + 4, ly + 14, '5 F32 PTR SAFE', sc(180))
+    footText(
+      '13 CHANGED BYTES · NO DVD · NO REBOOT LOOP',
+      '13B PATCH · NO DVD · NO REBOOT LOOP',
+      170,
+    )
   } else if (viz === 'plugin-host') {
     // Neutral zero-plugin core host + LIFO _ScopedOwnership atomic plugin slots
-    const coreW = 94
+    const coreW = Math.min(94, Math.floor(iw * 0.34))
+    const gap = Math.max(10, Math.min(22, Math.floor(iw * 0.06)))
+    const compactCore = coreW < 86
     s.strokeRect(ix, iy + 4, coreW, 44, sc(235))
     s.heatRect(ix + 1, iy + 5, coreW - 2, 12, 0.45 * focus)
-    s.text(ix + 6, iy + 8, 'NEUTRAL CORE', sc(255))
-    s.text(ix + 6, iy + 22, '0 VENDOR DEPS', sc(190))
-    s.text(ix + 6, iy + 34, 'ZIPBOMB GUARD', sc(165))
+    s.text(ix + 5, iy + 8, compactCore ? 'CORE HOST' : 'NEUTRAL CORE', sc(255))
+    s.text(ix + 5, iy + 22, compactCore ? '0 VENDORS' : '0 VENDOR DEPS', sc(190))
+    s.text(ix + 5, iy + 34, compactCore ? 'ZIP GUARD' : 'ZIPBOMB GUARD', sc(165))
 
     const slots = ['CORE', 'DBC', 'UDS', 'SUB', 'VQ']
     const actP = Math.floor(tSec * 2.1) % slots.length
-    const sx0 = ix + coreW + 22
-    const sw = Math.floor((iw - coreW - 24) / slots.length)
+    const sx0 = ix + coreW + gap
+    const sw = Math.floor((iw - (sx0 - ix)) / slots.length)
     s.hline(ix + coreW, sx0, iy + 26, sc(195))
     const pu = (tSec * 2.1) % 1
-    s.circle(Math.round(ix + coreW + 22 * pu), iy + 26, 2, sc(255), true)
+    s.circle(Math.round(ix + coreW + gap * pu), iy + 26, 2, sc(255), true)
     for (let i = 0; i < slots.length; i++) {
       const px = sx0 + i * sw
       const isH = i === actP
-      s.strokeRect(px, iy + 6, sw - 3, 40, sc(isH ? 255 : 135))
-      if (isH) s.heatRect(px + 1, iy + 7, sw - 5, 38, 0.48 * focus)
-      s.text(px + 4, iy + 13, slots[i], sc(isH ? 255 : 200))
-      s.text(px + 4, iy + 27, isH ? 'REG' : 'OK', sc(isH ? 250 : 140))
+      const boxW = Math.max(18, sw - 2)
+      s.strokeRect(px, iy + 6, boxW, 40, sc(isH ? 255 : 135))
+      if (isH) s.heatRect(px + 1, iy + 7, boxW - 2, 38, 0.48 * focus)
+      const lbl = s.textWidth(slots[i]) + 4 <= boxW ? slots[i] : slots[i].slice(0, 3)
+      s.text(px + Math.max(2, (boxW - s.textWidth(lbl)) >> 1), iy + 13, lbl, sc(isH ? 255 : 200))
+      const tag = isH ? 'REG' : 'OK'
+      s.text(px + Math.max(2, (boxW - s.textWidth(tag)) >> 1), iy + 27, tag, sc(isH ? 250 : 140))
     }
-    s.text(ix + 2, iy + ih - 8, 'REGISTER_CORE / UI · LIFO ATOMIC ROLLBACK', sc(170))
+    footText(
+      'REGISTER_CORE / UI · LIFO ATOMIC ROLLBACK',
+      'REG_CORE / UI · LIFO ATOMIC ROLLBACK',
+      170,
+    )
   } else if (viz === 'silicon-4l') {
     // 4-layer SH-2E stack (PR==0x27C4C tail-call jmp @r0) + HCAN mov.w + P0605 March proof + 5AT TCM
     const layers = ['L4 RI', 'L3 CT', 'L2 LC', 'L1 MS']
     const actL = Math.floor(tSec * 2.2) % layers.length
+    const lw = Math.min(62, Math.floor(iw * 0.22))
     for (let i = 0; i < layers.length; i++) {
       const ly = iy + 1 + i * 12
       const isH = i === actL
-      s.strokeRect(ix, ly, 62, 10, sc(isH ? 255 : 130))
-      if (isH) s.heatRect(ix + 1, ly + 1, 60, 8, 0.48 * focus)
-      s.text(ix + 6, ly + 2, layers[i], sc(isH ? 255 : 190))
+      s.strokeRect(ix, ly, lw, 10, sc(isH ? 255 : 130))
+      if (isH) s.heatRect(ix + 1, ly + 1, lw - 2, 8, 0.48 * focus)
+      s.text(ix + 5, ly + 2, layers[i], sc(isH ? 255 : 190))
     }
-    const mx = ix + 70
-    s.strokeRect(mx, iy + 1, 108, 46, sc(185))
-    s.text(mx + 5, iy + 5, 'TAIL JMP R0', sc(250))
-    s.text(mx + 5, iy + 16, 'PR == 0X27C4C', sc(195))
-    s.text(mx + 5, iy + 27, 'HCAN: 4X MOV.W', sc(220))
-    s.text(mx + 5, iy + 37, 'MARCH SR.I=15', sc(175))
+    const mx = ix + lw + 6
+    const mw = Math.min(108, Math.floor(iw * 0.44))
+    s.strokeRect(mx, iy + 1, mw, 46, sc(185))
+    s.text(mx + 4, iy + 5, 'TAIL JMP R0', sc(250))
+    s.text(mx + 4, iy + 16, 'PR == 0X27C4C', sc(195))
+    s.text(mx + 4, iy + 27, 'HCAN: 4X MOV.W', sc(220))
+    s.text(mx + 4, iy + 37, 'MARCH SR.I=15', sc(175))
 
-    const rx = mx + 114
+    const rx = mx + mw + 6
     const rw = iw - (rx - ix)
     s.strokeRect(rx, iy + 1, rw - 1, 46, sc(155))
     s.text(rx + 4, iy + 5, '5AT TCM', sc(240))
     s.text(rx + 4, iy + 16, 'MPC555', sc(190))
     s.text(rx + 4, iy + 27, 'K-LINE', sc(175))
     s.text(rx + 4, iy + 37, '115.2K', sc(215))
-    s.text(ix + 2, iy + ih - 8, 'WARM REINIT · SEC 17.2.1 · 0 P0605 · KWP2K', sc(170))
+    footText(
+      'WARM REINIT · SEC 17.2.1 · 0 P0605 · KWP2K',
+      'WARM REINIT · SEC17.2 · 0 P0605 · KWP',
+      170,
+    )
   } else if (viz === 'j2534-bridge') {
     // 64-bit Studio <-> length-prefixed binary stdio RPC <-> 32-bit C J2534 bridge -> DLL + 34 shards
-    const b1W = 72
-    const b2X = ix + 98
-    const b2W = 90
-    const b3X = ix + 210
-    const b3W = iw - 212
+    const gap = Math.max(10, Math.min(24, Math.floor(iw * 0.08)))
+    const avail = iw - gap * 2 - 2
+    const b1W = Math.floor(avail * 0.32)
+    const b2W = Math.floor(avail * 0.4)
+    const b3W = avail - b1W - b2W
+    const b2X = ix + b1W + gap
+    const b3X = b2X + b2W + gap
     const cy = iy + 22
     s.strokeRect(ix, cy - 16, b1W, 34, sc(200))
-    s.text(ix + 5, cy - 11, 'STUDIO 64', sc(245))
-    s.text(ix + 5, cy + 2, 'FSL-1.1', sc(175))
+    s.text(ix + 4, cy - 11, fitText('STUDIO 64', 'STDO 64', b1W - 8), sc(245))
+    s.text(ix + 4, cy + 2, 'FSL-1.1', sc(175))
 
     s.strokeRect(b2X, cy - 16, b2W, 34, sc(250))
     s.heatRect(b2X + 1, cy - 15, b2W - 2, 13, 0.48 * focus)
-    s.text(b2X + 5, cy - 11, 'J2534-X86.C', sc(255))
-    s.text(b2X + 5, cy + 2, '816 LOC RPC', sc(200))
+    s.text(b2X + 4, cy - 11, fitText('J2534-X86.C', 'J2534-X86', b2W - 8), sc(255))
+    s.text(b2X + 4, cy + 2, fitText('816 LOC RPC', '816L RPC', b2W - 8), sc(200))
 
     s.strokeRect(b3X, cy - 16, b3W, 34, sc(175))
-    s.text(b3X + 5, cy - 11, '32B DLL', sc(235))
-    s.text(b3X + 5, cy + 2, 'WOW6432', sc(170))
+    s.text(b3X + 4, cy - 11, '32B DLL', sc(235))
+    s.text(b3X + 4, cy + 2, fitText('WOW6432', 'WOW64', b3W - 8), sc(170))
 
     s.hline(ix + b1W, b2X, cy - 4, sc(220))
     s.hline(ix + b1W, b2X, cy + 5, sc(130), 2)
     s.hline(b2X + b2W, b3X, cy - 4, sc(220))
     s.hline(b2X + b2W, b3X, cy + 5, sc(130), 2)
-    const p1 = ix + b1W + (((tSec * 30) % (b2X - ix - b1W - 2)) | 0)
-    const p2 = b2X + b2W + (((tSec * 30 + 9) % (b3X - b2X - b2W - 2)) | 0)
+    const p1 = ix + b1W + (((tSec * 30) % Math.max(4, gap - 2)) | 0)
+    const p2 = b2X + b2W + (((tSec * 30 + 9) % Math.max(4, gap - 2)) | 0)
     s.fillRect(p1, cy - 6, 3, 4, sc(255))
     s.fillRect(p2, cy - 6, 3, 4, sc(255))
 
-    s.text(ix + 2, iy + ih - 8, '34 SHARDED-V1 PACKS · 296 SUPERSESSIONS', sc(170))
+    footText('34 SHARDED-V1 PACKS · 296 SUPERSESSIONS', '34 SHARDED PACKS · 296 SUPERSESSIONS', 170)
   } else if (viz === 'updater-ndis') {
     // Two-phase transactional plugin swap + TOCTOU SHA-256 + Advisory Cross-Flash key32 + Win SmNdis
     const steps = ['STAGE', 'SHA256', 'SWAP', 'COMMIT']
@@ -378,16 +428,21 @@ export function drawStationSchematic(
       s.text(sx + 5, iy + 8, steps[i], sc(isH ? 255 : 195))
     }
     const ly = iy + 27
-    s.strokeRect(ix, ly, 138, 24, sc(195))
-    s.text(ix + 5, ly + 4, 'CROSS-FLASH #40', sc(245))
-    s.text(ix + 5, ly + 14, 'LIVE ECU KEY32', sc(185))
+    const lw = Math.min(138, Math.floor((iw - 6) * 0.5))
+    s.strokeRect(ix, ly, lw, 24, sc(195))
+    s.text(ix + 4, ly + 4, 'CROSS-FLASH #40', sc(245))
+    s.text(ix + 4, ly + 14, 'LIVE ECU KEY32', sc(185))
 
-    const rx = ix + 146
-    const rw = iw - 148
+    const rx = ix + lw + 6
+    const rw = iw - lw - 6
     s.strokeRect(rx, ly, rw, 24, sc(215))
-    s.text(rx + 5, ly + 4, 'WIN SMNDIS OK', sc(245))
-    s.text(rx + 5, ly + 14, '21 SH7059 RT-B', sc(185))
-    s.text(ix + 2, iy + ih - 8, 'TOCTOU REHASH · ATOMIC ROLLBACK · NO ZADIG', sc(170))
+    s.text(rx + 4, ly + 4, 'WIN SMNDIS OK', sc(245))
+    s.text(rx + 4, ly + 14, '21 SH7059 RT-B', sc(185))
+    footText(
+      'TOCTOU REHASH · ATOMIC ROLLBACK · NO ZADIG',
+      'TOCTOU REHASH · ROLLBACK · NO ZADIG',
+      170,
+    )
   } else if (viz === 'sh4-abi') {
     // 35 MiB APP.BIN VMENU 385 KiB cave + 5 Layer 2 plugins + DU Plane 4/5 VSync gate
     const barW = iw - 2
@@ -422,10 +477,14 @@ export function drawStationSchematic(
       s.text(px + 3, py0 + 3, planes[i][0].slice(0, 6), sc(on ? 235 : 95))
       s.text(px + 3, py0 + 13, on ? 'ACTIVE' : 'GATED', sc(on ? 175 : 240))
     }
-    s.text(ix + 2, iy + ih - 8, '584 KB RECLAIMED · 0 B GROWTH · VSYNC GATE', sc(170))
+    footText(
+      '584 KB RECLAIMED · 0 B GROWTH · VSYNC GATE',
+      '584 KB CAVE · 0B GROWTH · VSYNC GATE',
+      170,
+    )
   } else if (viz === 'mfd-cp08') {
     // 800x480 Plane 3 CarPlay USB HS scan + 8,815 JDM->EN translation counter
-    const scrW = 112
+    const scrW = Math.min(112, Math.floor(iw * 0.38))
     const scrH = ih - 12
     s.strokeRect(ix, iy, scrW, scrH, sc(195))
     const scanY = iy + 2 + (((tSec * 36) % (scrH - 6)) | 0)
@@ -436,19 +495,18 @@ export function drawStationSchematic(
     s.text(ix + 6, iy + 29, 'RGB565 HS', sc(170))
     s.text(ix + 6, iy + 41, '48KHZ PCM', sc(170))
 
-    const rx = ix + scrW + 10
-    const rw = iw - scrW - 10
+    const rx = ix + scrW + 8
+    const rw = iw - scrW - 8
     const count = 8400 + Math.floor((Math.sin(tSec * 0.9) + 1) * 0.5 * 415)
     s.text(rx, iy + 2, 'JDM -> EN ASCII', sc(245))
     s.text(rx, iy + 15, `${count} / 8815 SLOTS`, sc(215))
     s.strokeRect(rx, iy + 27, rw - 2, 8, sc(110))
     s.fillRect(rx + 2, iy + 29, Math.round(((rw - 6) * count) / 8815), 4, sc(250))
     s.text(rx, iy + 42, 'CDC 35S · LDR 1.6S', sc(185))
-    s.text(
-      ix + 2,
-      iy + ih - 8,
+    footText(
       `PEAK DAY: ${timelineData.totals.peakDayTokensB.toFixed(2)}B TOK · XANAVI> CDC · 7 TARGETS`,
-      sc(170),
+      `PEAK ${timelineData.totals.peakDayTokensB.toFixed(2)}B · XANAVI> CDC · 7 TARGETS`,
+      170,
     )
   } else if (viz === 'ram-kernel') {
     // 10 FA Zero-FCCS RAM-kernel speed comparison + 5-layer Live Tuning RAM pool
@@ -456,26 +514,26 @@ export function drawStationSchematic(
     const bars: readonly [string, number, string][] = [
       ['1MB ROM ', 0.96, '29X · 59S'],
       ['4K EEP  ', 0.72, '5.4X · 8.5S'],
-      ['LT POOL ', 0.85, '16KB · 0 P0605'],
+      ['LT POOL ', 0.85, iw < 240 ? '16K · 0 P0605' : '16KB · 0 P0605'],
     ]
     const pulse = (Math.sin(tSec * 2.6) + 1) * 0.5
+    const bx = ix + 52
+    const bw = Math.max(36, iw - 144)
     for (let i = 0; i < bars.length; i++) {
       const by = iy + 14 + i * 14
       s.text(ix + 2, by + 1, bars[i][0], sc(185))
-      const bx = ix + 54
-      const bw = iw - 144
       s.strokeRect(bx, by, bw, 9, sc(95))
       const fill = Math.round((bw - 4) * bars[i][1] * (0.86 + 0.14 * pulse))
       s.heatRect(bx + 2, by + 2, fill, 5, 0.8 * focus)
       s.fillRect(bx + 2, by + 3, fill, 3, sc(i === 0 ? 255 : 215))
-      s.text(bx + bw + 6, by + 1, bars[i][2], sc(230))
+      s.text(bx + bw + 5, by + 1, bars[i][2], sc(230))
     }
-    s.text(ix + 2, iy + ih - 8, 'ATU2 R1W0 FIX · SH7059 RUNTIME B SOLVED', sc(165))
+    footText('ATU2 R1W0 FIX · SH7059 RUNTIME B SOLVED', 'ATU2 R1W0 · SH7059 RUNTIME B SOLVED', 165)
   } else if (viz === 'live-road') {
     // In-vehicle JK08A 0x6FE live tuning writes + 4 KiB NATS EEPROM clone onto JK00D
     const lw = Math.floor(iw * 0.56)
     s.strokeRect(ix, iy, lw, ih - 12, sc(175))
-    s.text(ix + 4, iy + 3, '0X6FE LIVE 1064/1064', sc(250))
+    s.text(ix + 4, iy + 3, fitText('0X6FE LIVE 1064/1064', '0X6FE 1064/1064 OK', lw - 8), sc(250))
     const chs = ['FUEL', 'IGN', 'KVAL', 'REV']
     const actC = Math.floor(tSec * 3.0) % chs.length
     const cw = Math.floor((lw - 12) / 2)
@@ -495,20 +553,20 @@ export function drawStationSchematic(
     s.strokeRect(rx, iy, rw, ih - 12, sc(165))
     s.text(rx + 4, iy + 3, 'NATS 4K CLONE', sc(240))
     const boxY = iy + 16
-    const bw = Math.min(40, Math.floor((rw - 20) / 2))
-    s.strokeRect(rx + 4, boxY, bw, 13, sc(190))
-    s.text(rx + 7, boxY + 3, 'JK08A', sc(225))
-    const dstX = rx + rw - bw - 4
+    const bw = Math.min(40, Math.floor((rw - 16) / 2))
+    s.strokeRect(rx + 3, boxY, bw, 13, sc(190))
+    s.text(rx + 5, boxY + 3, 'JK08A', sc(225))
+    const dstX = rx + rw - bw - 3
     s.strokeRect(dstX, boxY, bw, 13, sc(245))
     s.heatRect(dstX + 1, boxY + 1, bw - 2, 11, 0.35 * focus)
-    s.text(dstX + 3, boxY + 3, 'JK00D', sc(255))
-    const wireX1 = rx + 4 + bw
+    s.text(dstX + 2, boxY + 3, 'JK00D', sc(255))
+    const wireX1 = rx + 3 + bw
     const wireX2 = dstX
     s.hline(wireX1, wireX2, boxY + 6, sc(160))
     const px = wireX1 + (((tSec * 24) % Math.max(4, wireX2 - wireX1 - 2)) | 0)
     s.fillRect(px, boxY + 4, 3, 4, sc(255))
     s.text(rx + 4, iy + 34, '0X8725=01 OK', sc(190))
-    s.text(ix + 2, iy + ih - 8, 'JK08A CAR · 1064/1064 OK · 148.5K · 0 OVR', sc(170))
+    footText('JK08A CAR · 1064/1064 OK · 148.5K · 0 OVR', 'JK08A · 1064/1064 · 148.5K · 0 OVR', 170)
   } else if (viz === 'tcm-mpc555') {
     // Bosch GS19 PowerPC MPC555 5AT TCM chip + 100% code/calibration coverage bars
     const cpuX = ix + 4
@@ -547,7 +605,7 @@ export function drawStationSchematic(
       s.fillRect(bx + 2, ry + 3, fill, 3, sc(i < 2 ? 255 : 215))
       s.text(bx + barW + 4, ry + 1, rows[i][2], sc(230))
     }
-    s.text(ix + 2, iy + ih - 8, '35TH LAYOUT · 1850 PPC · 389 TBL · BDM', sc(170))
+    footText('35TH LAYOUT · 1850 PPC · 389 TBL · BDM', '35TH · 1850 PPC · 389 TBL · BSL/BDM', 170)
   } else if (viz === 'rolling-rpm' || viz === 'rolling-speed') {
     const isSpeed = viz === 'rolling-speed'
     const scopeW = Math.floor(iw * 0.71)
@@ -833,11 +891,15 @@ export function drawStationSchematic(
       p1 = y1
       p2 = y2
     }
-    const ft =
-      viz === 'can-replay'
-        ? '234K SNAPSHOTS · MLG/TRC REPLAY'
-        : '97.66 HZ MB26 · 1,000,000 FRAMES · 0 DROPS'
-    s.text(ix + 2, iy + ih - 8, ft, sc(175))
+    if (viz === 'can-replay') {
+      s.text(ix + 2, iy + ih - 8, '234K SNAPSHOTS · MLG/TRC REPLAY', sc(175))
+    } else {
+      footText(
+        '97.66 HZ MB26 · 1,000,000 FRAMES · 0 DROPS',
+        '97.66HZ MB26 · 1M FRAMES · 0 DROPS',
+        175,
+      )
+    }
   } else if (viz.startsWith('logic-')) {
     const sigs = ['IRQ  ', 'RAMRD', 'MB26 ', '0X174']
     const rowH = Math.floor((ih - 12) / 4)
@@ -868,14 +930,15 @@ export function drawStationSchematic(
       }
     }
     s.vline(gx, iy, iy + rowH * 4, sc(240))
-    s.text(ix + 2, iy + ih - 8, '72/72 B PACKED · 51 FIELDS · 0X6F9 WATCH', sc(175))
+    footText('72/72 B PACKED · 51 FIELDS · 0X6F9 WATCH', '72/72B · 51 FIELDS · 0X6F9 WATCH', 175)
   } else if (viz === 'eeprom-6f1') {
+    const tight = iw < 248
     const fields = [
-      { l: 'ID', v: '0X6F1', w: 40 },
-      { l: 'CMD', v: 'A5', w: 25 },
-      { l: 'HZ', v: '98', w: 24 },
-      { l: 'NVM', v: 'PING', w: 34 },
-      { l: 'CRC', v: '9C', w: 25 },
+      { l: 'ID', v: '0X6F1', w: tight ? 35 : 40 },
+      { l: 'CMD', v: 'A5', w: tight ? 22 : 25 },
+      { l: 'HZ', v: '98', w: tight ? 20 : 24 },
+      { l: 'NVM', v: 'PING', w: tight ? 30 : 34 },
+      { l: 'CRC', v: '9C', w: tight ? 22 : 25 },
     ]
     let fx = ix + 2
     const fy = iy + 10
@@ -885,11 +948,11 @@ export function drawStationSchematic(
       const isH = i === actF
       s.strokeRect(fx, fy, f.w, 28, sc(isH ? 255 : 110))
       if (isH) s.heatRect(fx + 1, fy + 1, f.w - 2, 26, 0.7 * focus)
-      s.text(fx + 3, fy + 4, f.l, sc(isH ? 255 : 135))
-      s.text(fx + 3, fy + 16, f.v, sc(isH ? 255 : 205))
-      fx += f.w + 3
+      s.text(fx + (tight ? 2 : 3), fy + 4, f.l, sc(isH ? 255 : 135))
+      s.text(fx + (tight ? 2 : 3), fy + 16, f.v, sc(isH ? 255 : 205))
+      fx += f.w + (tight ? 2 : 3)
     }
-    const ex = fx + 14
+    const ex = fx + (tight ? 8 : 14)
     const ew = iw - (ex - ix) - 2
     s.hline(fx, ex, fy + 14, sc(185))
     const sx = fx + (((tSec * 24) % Math.max(4, ex - fx)) | 0)
@@ -897,8 +960,8 @@ export function drawStationSchematic(
     const bankA = Math.floor(tSec * 1.1) % 2 === 0
     s.strokeRect(ex, iy + 4, ew, 44, sc(215))
     s.hatchedRect(ex + 4, iy + 9, ew - 8, 10, sc(115), 5, 2)
-    s.text(ex + 5, iy + 24, bankA ? 'PG 0X0680' : 'PG 0X0700', sc(250))
-    s.text(ex + 5, iy + 36, 'M95320 OK', sc(185))
+    s.text(ex + 4, iy + 24, bankA ? 'PG 0X0680' : 'PG 0X0700', sc(250))
+    s.text(ex + 4, iy + 36, 'M95320 OK', sc(185))
     s.text(ix + 2, iy + ih - 8, 'PING-PONG EEPROM · 8 ROMS IN 24H', sc(160))
   } else if (viz === 'kb-graph') {
     const gw = Math.floor(iw * 0.64)
@@ -956,11 +1019,10 @@ export function drawStationSchematic(
       s.text(rx, ry, ranks[i][0], sc(165))
       s.fillRect(rx + 34, ry + 1, Math.round((rw - 38) * ranks[i][1]), 5, sc(i === 0 ? 245 : 165))
     }
-    s.text(
-      ix + 2,
-      iy + ih - 8,
+    footText(
       `${timelineData.stats.kbCards} CARDS · ${timelineData.stats.kbEdges} EDGES · 0 CYCLES · 10 MCP`,
-      sc(165),
+      `${timelineData.stats.kbCards} CARDS · ${timelineData.stats.kbEdges} EDGES · 10 MCP`,
+      165,
     )
   } else if (viz === 'mfd-08it') {
     const g1x = ix + 26
@@ -1008,29 +1070,32 @@ export function drawStationSchematic(
     s.text(bx + 4, gy + 3, `R35 ${bits}`, sc(190))
     s.pill(bx + bw - 46, gy + 1, `G${gear} 50HZ`, sc(250), hot)
   } else if (viz === 'drivers-pipe') {
-    const stages = [
-      { l: 'STUDIO', x: 2, w: 50 },
-      { l: 'ISO-TP', x: 74, w: 50 },
-      { l: 'SM2/GS', x: 146, w: 54 },
-      { l: 'CAN500', x: 222, w: 56 },
-    ]
+    const labels = ['STUDIO', 'ISO-TP', 'SM2/GS', 'CAN500']
+    const gap = Math.max(8, Math.min(20, Math.floor(iw * 0.06)))
+    const sw = Math.floor((iw - 4 - gap * (labels.length - 1)) / labels.length)
     const cy = iy + 22
-    for (let i = 0; i < stages.length; i++) {
-      const sg = stages[i]
-      const isH = i === Math.floor(tSec * 3.5) % stages.length
-      s.strokeRect(ix + sg.x, cy - 13, sg.w, 26, sc(isH ? 255 : 120))
-      if (isH) s.heatRect(ix + sg.x + 1, cy - 12, sg.w - 2, 24, 0.65 * focus)
-      s.text(ix + sg.x + 6, cy - 3, sg.l, sc(isH ? 255 : 195))
-      if (i < stages.length - 1) {
-        const x1 = ix + sg.x + sg.w
-        const x2 = ix + stages[i + 1].x
+    for (let i = 0; i < labels.length; i++) {
+      const sx = ix + 2 + i * (sw + gap)
+      const isH = i === Math.floor(tSec * 3.5) % labels.length
+      s.strokeRect(sx, cy - 13, sw, 26, sc(isH ? 255 : 120))
+      if (isH) s.heatRect(sx + 1, cy - 12, sw - 2, 24, 0.65 * focus)
+      const tx = sx + Math.max(2, (sw - s.textWidth(labels[i])) >> 1)
+      s.text(tx, cy - 3, labels[i], sc(isH ? 255 : 195))
+      if (i < labels.length - 1) {
+        const x1 = sx + sw
+        const x2 = sx + sw + gap
         s.hline(x1, x2, cy - 4, sc(155))
         s.hline(x1, x2, cy + 4, sc(85), 2)
-        const px = x1 + (((tSec * 28 + i * 7) % Math.max(4, x2 - x1)) | 0)
+        const px = x1 + (((tSec * 28 + i * 7) % Math.max(4, x2 - x1 - 2)) | 0)
         s.fillRect(px, cy - 6, 3, 4, sc(255))
       }
     }
-    s.text(ix + 2, iy + ih - 18, 'GS-USB V0.1 · SM2 V0.1 · TELEMETRY V0.1', sc(195))
+    s.text(
+      ix + 2,
+      iy + ih - 18,
+      fitText('GS-USB V0.1 · SM2 V0.1 · TELEMETRY V0.1', 'GS-USB · SM2 · TELEMETRY V0.1'),
+      sc(195),
+    )
     s.text(ix + 2, iy + ih - 8, '8.2X HW ISO-TP · N_CS/N_BR · PYUSB', sc(145))
   } else if (viz.startsWith('studio-')) {
     const mapW = 104
@@ -1067,14 +1132,18 @@ export function drawStationSchematic(
         prev = y
       }
     }
-    const sm: Record<string, string> = {
-      'studio-dash': '65X SCROLL-BLIT · 2.5 MS WARM REPAINT',
-      'studio-ui': '45 MCP TOOLS · 6 AI CLIS · CANTXGATE',
-      'studio-univ': 'MULTI-ROM · ROAD DYNO · DBC + SUBARU SSM2',
-      'studio-sdk': 'SDK V1.0 · 21 RCS · 1,147 TESTS',
-      'studio-v11': '34 LAYOUTS · 15 DTC GRP · WAL + DFED',
+    const sm: Record<string, readonly [string, string]> = {
+      'studio-dash': ['65X SCROLL-BLIT · 2.5 MS WARM REPAINT', '65X BLIT · 2.5 MS WARM REPAINT'],
+      'studio-ui': ['45 MCP TOOLS · 6 AI CLIS · CANTXGATE', '45 MCP · 6 AI CLIS · CANTXGATE'],
+      'studio-univ': [
+        'MULTI-ROM · ROAD DYNO · DBC + SUBARU SSM2',
+        'MULTI-ROM · DYNO · DBC + SUBARU SSM2',
+      ],
+      'studio-sdk': ['SDK V1.0 · 21 RCS · 1,147 TESTS', 'SDK V1.0 · 21 RCS · 1,147 TESTS'],
+      'studio-v11': ['34 LAYOUTS · 15 DTC GRP · WAL + DFED', '34 LAYOUTS · 15 DTC · WAL + DFED'],
     }
-    s.text(ix + 2, iy + ih - 8, sm[viz] ?? 'UNIFIED QT WORKBENCH', sc(185))
+    const pair = sm[viz]
+    footText(pair?.[0] ?? 'UNIFIED QT WORKBENCH', pair?.[1] ?? 'UNIFIED QT WORKBENCH', 185)
   } else {
     const gh = ih - 11
     const nodes = [
@@ -1115,11 +1184,10 @@ export function drawStationSchematic(
       s.strokeRect(nx - (bw >> 1), ny - 6, bw, 13, sc(235))
       s.text(nx - (bw >> 1) + 4, ny - 3, n.code, sc(255))
     }
-    s.text(
-      ix + 2,
-      iy + ih - 8,
+    footText(
       `${timelineData.tracks.length} CHANNELS · ${timelineData.totals.commits.toLocaleString('en-US')} COMMITS · ${totalTokensB}B TOK`,
-      sc(185),
+      `${timelineData.tracks.length} CH · ${timelineData.totals.commits.toLocaleString('en-US')} COMMITS · ${totalTokensB}B TOK`,
+      185,
     )
   }
 }

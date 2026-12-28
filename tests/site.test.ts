@@ -23,6 +23,9 @@ import {
   timelineSeo,
 } from '../src/projects/seo'
 import { timelineData } from '../src/timeline/data'
+import { STATIONS } from '../src/timeline/engine'
+import { drawStationSchematic } from '../src/timeline/schematics'
+import { PixelSurface } from '../src/timeline/surface'
 import { repository } from '../src/projects/studio/product'
 import { downloadOptions, parseRelease } from '../src/projects/studio/releases'
 import { edits, flashSize, flashState, phases } from '../src/projects/studio/flash'
@@ -142,6 +145,56 @@ test('timeline dataset satisfies date, commit, token, and link invariants', () =
   }
   for (const [a, b] of links) {
     assert.ok(eventIds.has(a) && eventIds.has(b), `invalid causal link ${a} -> ${b}`)
+  }
+})
+
+test('timeline schematics stay inside their frame across narrow mobile widths', () => {
+  const widths = [238, 249, 260, 276, 278, 288]
+  const h = 84
+  const padX = 16
+  const padY = 8
+
+  for (const w of widths) {
+    const surfW = w + padX * 2 + 64
+    const surfH = h + padY * 2 + 16
+    const surf = new PixelSurface(surfW, surfH)
+
+    for (const st of STATIONS) {
+      surf.clear()
+      drawStationSchematic(surf, padX, padY, w, h, st, 1.35, 1)
+
+      for (let y = 0; y < surfH; y++) {
+        for (let x = 0; x < surfW; x++) {
+          const i = y * surfW + x
+          if (surf.L[i] === 0 && surf.H[i] === 0) continue
+          assert.ok(
+            x >= padX && x < padX + w && y >= padY && y < padY + h,
+            `${st.key} (${st.viz}) wrote outside frame at w=${w}: (${x - padX}, ${y - padY})`,
+          )
+        }
+      }
+
+      if (w === 238 && (st.key === 'intro' || st.key === 'finale')) {
+        let maxGap = 0
+        let run = 0
+        for (let x = padX + 6; x < padX + w - 6; x++) {
+          let lit = false
+          for (let y = padY + 4; y <= padY + 10; y++) {
+            if (surf.L[y * surfW + x] > 0) {
+              lit = true
+              break
+            }
+          }
+          if (lit) {
+            maxGap = Math.max(maxGap, run)
+            run = 0
+          } else {
+            run++
+          }
+        }
+        assert.ok(maxGap >= 8, `${st.key} header gap at w=${w} is too tight (${maxGap}px)`)
+      }
+    }
   }
 })
 
