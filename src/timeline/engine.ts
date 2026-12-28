@@ -485,7 +485,7 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
   }
 
   function scheduleTick() {
-    if (destroyed || document.hidden || rafId !== 0) return
+    if (destroyed || document.hidden || !presenter || rafId !== 0) return
     rafId = requestAnimationFrame(renderFrame)
   }
   scheduleTickRef = scheduleTick
@@ -1016,6 +1016,7 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     if (needsSwap) {
       surf = new PixelSurface(pendingLogicalW, pendingLogicalH)
       presenter.resize(pendingLogicalW, pendingLogicalH)
+      if (!presenter) return
     }
     const s = surf!
     const w = s.w
@@ -1852,8 +1853,8 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     presenter?.present(s, state.disp, presenter.drawsFx, activeH)
 
     const needsMotion = state.playing || Math.abs(state.targetRightY - state.camRightY) >= 0.05
-    if (!reducedMotion || needsMotion) {
-      rafId = requestAnimationFrame(renderFrame)
+    if (presenter && (!reducedMotion || needsMotion)) {
+      scheduleTick()
     }
   }
 
@@ -1917,6 +1918,60 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     c.removeEventListener('lostpointercapture', cancelPointer)
   }
 
+  function teardown() {
+    if (destroyed) return
+    destroyed = true
+    cancelTick()
+    resizeObserver?.disconnect()
+    unbindCanvasListeners(activeCanvas)
+    presenter?.destroy()
+    presenter = null
+    activeCanvas.remove()
+    opts.viewportEl.style.height = ''
+    opts.sceneDom.style.top = ''
+    opts.sceneDom.style.bottom = ''
+    opts.sceneDom.style.height = ''
+    opts.sceneDom.style.clipPath = ''
+    opts.railScrubEl.style.top = ''
+    opts.railScrubEl.style.bottom = ''
+    opts.railScrubEl.style.height = ''
+    opts.railScrubEl.style.width = ''
+    for (const el of opts.stationEls) {
+      el.style.visibility = ''
+      el.style.pointerEvents = ''
+      el.style.left = ''
+      el.style.width = ''
+      el.style.maxHeight = ''
+      el.style.transform = ''
+      el.style.opacity = ''
+    }
+    delete opts.rootEl.dataset.engine
+    delete opts.rootEl.dataset.touch
+    delete opts.rootEl.dataset.gl
+    window.removeEventListener('scroll', onScroll)
+    window.removeEventListener('wheel', onWheel)
+    window.removeEventListener('touchstart', onPassiveTouchStart)
+    window.removeEventListener('touchmove', onPassiveTouchMove)
+    window.removeEventListener('touchend', onPassiveTouchEnd)
+    window.removeEventListener('touchcancel', onPassiveTouchEnd)
+    window.removeEventListener('resize', onResize)
+    window.visualViewport?.removeEventListener('resize', onVisualViewportResize)
+    window.removeEventListener('keydown', onKeyDown)
+    document.removeEventListener('visibilitychange', onVisibilityChange)
+    desktopQuery?.removeEventListener('change', onResize)
+    coarseQuery?.removeEventListener('change', onResize)
+    motionQuery?.removeEventListener('change', onMotionChange)
+    opts.railScrubEl.removeEventListener('touchstart', onRailTouchStart)
+    opts.railScrubEl.removeEventListener('touchmove', onRailTouchMove)
+    opts.railScrubEl.removeEventListener('touchend', onRailTouchEnd)
+    opts.railScrubEl.removeEventListener('touchcancel', onRailTouchCancel)
+    opts.railScrubEl.removeEventListener('pointerdown', onRailPointerDown)
+    opts.railScrubEl.removeEventListener('pointermove', onRailPointerMove)
+    opts.railScrubEl.removeEventListener('pointerup', onRailPointerUp)
+    opts.railScrubEl.removeEventListener('pointercancel', cancelPointer)
+    opts.railScrubEl.removeEventListener('lostpointercapture', cancelPointer)
+  }
+
   onFatalPresenterRef = () => {
     if (destroyed || !presenter || presenter.backend === '2d') return
     const fallback = createSurfacePresenter(
@@ -1925,16 +1980,13 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
       () => {},
       true,
     )
-    unbindCanvasListeners(activeCanvas)
-    presenter.destroy()
     if (!fallback) {
-      presenter = null
-      activeCanvas.remove()
-      delete opts.rootEl.dataset.gl
-      delete opts.rootEl.dataset.engine
+      teardown()
       delete document.documentElement.dataset.js
       return
     }
+    unbindCanvasListeners(activeCanvas)
+    presenter.destroy()
     presenter = fallback
     activeCanvas = fallback.canvas
     opts.stageHostEl.replaceChildren(activeCanvas)
@@ -1956,7 +2008,9 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
   if (!document.hidden) {
     renderFrame(performance.now())
   }
-  opts.rootEl.dataset.engine = 'ready'
+  if (presenter) {
+    opts.rootEl.dataset.engine = 'ready'
+  }
 
   return {
     setDisp: d => {
@@ -1984,45 +2038,6 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
       markActive()
       scheduleTick()
     },
-    destroy: () => {
-      destroyed = true
-      cancelTick()
-      resizeObserver?.disconnect()
-      unbindCanvasListeners(activeCanvas)
-      presenter?.destroy()
-      activeCanvas.remove()
-      opts.viewportEl.style.height = ''
-      opts.sceneDom.style.height = ''
-      opts.sceneDom.style.clipPath = ''
-      opts.railScrubEl.style.top = ''
-      opts.railScrubEl.style.bottom = ''
-      opts.railScrubEl.style.height = ''
-      opts.railScrubEl.style.width = ''
-      delete opts.rootEl.dataset.engine
-      delete opts.rootEl.dataset.touch
-      delete opts.rootEl.dataset.gl
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('wheel', onWheel)
-      window.removeEventListener('touchstart', onPassiveTouchStart)
-      window.removeEventListener('touchmove', onPassiveTouchMove)
-      window.removeEventListener('touchend', onPassiveTouchEnd)
-      window.removeEventListener('touchcancel', onPassiveTouchEnd)
-      window.removeEventListener('resize', onResize)
-      window.visualViewport?.removeEventListener('resize', onVisualViewportResize)
-      window.removeEventListener('keydown', onKeyDown)
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-      desktopQuery?.removeEventListener('change', onResize)
-      coarseQuery?.removeEventListener('change', onResize)
-      motionQuery?.removeEventListener('change', onMotionChange)
-      opts.railScrubEl.removeEventListener('touchstart', onRailTouchStart)
-      opts.railScrubEl.removeEventListener('touchmove', onRailTouchMove)
-      opts.railScrubEl.removeEventListener('touchend', onRailTouchEnd)
-      opts.railScrubEl.removeEventListener('touchcancel', onRailTouchCancel)
-      opts.railScrubEl.removeEventListener('pointerdown', onRailPointerDown)
-      opts.railScrubEl.removeEventListener('pointermove', onRailPointerMove)
-      opts.railScrubEl.removeEventListener('pointerup', onRailPointerUp)
-      opts.railScrubEl.removeEventListener('pointercancel', cancelPointer)
-      opts.railScrubEl.removeEventListener('lostpointercapture', cancelPointer)
-    },
+    destroy: teardown,
   }
 }
