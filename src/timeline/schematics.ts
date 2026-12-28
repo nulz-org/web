@@ -471,6 +471,83 @@ export function drawStationSchematic(
       s.text(bx + bw + 6, by + 1, bars[i][2], sc(230))
     }
     s.text(ix + 2, iy + ih - 8, 'ATU2 R1W0 FIX · SH7059 RUNTIME B SOLVED', sc(165))
+  } else if (viz === 'live-road') {
+    // In-vehicle JK08A 0x6FE live tuning writes + 4 KiB NATS EEPROM clone onto JK00D
+    const lw = Math.floor(iw * 0.56)
+    s.strokeRect(ix, iy, lw, ih - 12, sc(175))
+    s.text(ix + 4, iy + 3, '0X6FE LIVE 1064/1064', sc(250))
+    const chs = ['FUEL', 'IGN', 'KVAL', 'REV']
+    const actC = Math.floor(tSec * 3.0) % chs.length
+    const cw = Math.floor((lw - 12) / 2)
+    for (let i = 0; i < chs.length; i++) {
+      const col = i % 2
+      const row = (i / 2) | 0
+      const cx = ix + 4 + col * (cw + 4)
+      const cy = iy + 15 + row * 14
+      const isH = i === actC
+      s.strokeRect(cx, cy, cw, 11, sc(isH ? 255 : 105))
+      if (isH) s.heatRect(cx + 1, cy + 1, cw - 2, 9, 0.55 * focus)
+      s.text(cx + 4, cy + 2, `${chs[i]} OK`, sc(isH ? 255 : 190))
+    }
+
+    const rx = ix + lw + 6
+    const rw = iw - lw - 6
+    s.strokeRect(rx, iy, rw, ih - 12, sc(165))
+    s.text(rx + 4, iy + 3, 'NATS 4K CLONE', sc(240))
+    const boxY = iy + 16
+    const bw = Math.min(40, Math.floor((rw - 20) / 2))
+    s.strokeRect(rx + 4, boxY, bw, 13, sc(190))
+    s.text(rx + 7, boxY + 3, 'JK08A', sc(225))
+    const dstX = rx + rw - bw - 4
+    s.strokeRect(dstX, boxY, bw, 13, sc(245))
+    s.heatRect(dstX + 1, boxY + 1, bw - 2, 11, 0.35 * focus)
+    s.text(dstX + 3, boxY + 3, 'JK00D', sc(255))
+    const wireX1 = rx + 4 + bw
+    const wireX2 = dstX
+    s.hline(wireX1, wireX2, boxY + 6, sc(160))
+    const px = wireX1 + (((tSec * 24) % Math.max(4, wireX2 - wireX1 - 2)) | 0)
+    s.fillRect(px, boxY + 4, 3, 4, sc(255))
+    s.text(rx + 4, iy + 34, '0X8725=01 OK', sc(190))
+    s.text(ix + 2, iy + ih - 8, 'JK08A CAR · 1064/1064 OK · 148.5K · 0 OVR', sc(170))
+  } else if (viz === 'tcm-mpc555') {
+    // Bosch GS19 PowerPC MPC555 5AT TCM chip + 100% code/calibration coverage bars
+    const cpuX = ix + 4
+    const cpuW = 80
+    const cpuH = ih - 13
+    s.strokeRect(cpuX, iy, cpuW, cpuH, sc(230))
+    s.heatRect(cpuX + 2, iy + 2, cpuW - 4, 12, 0.48 * focus)
+    for (let p = 0; p < 5; p++) {
+      const py = iy + 6 + p * 8
+      s.hline(ix, cpuX, py, sc(145))
+      s.hline(cpuX + cpuW, cpuX + cpuW + 4, py, sc(145))
+    }
+    s.text(cpuX + 6, iy + 4, 'MPC555 PPC', sc(255))
+    s.text(cpuX + 6, iy + 17, '448K FLASH', sc(200))
+    s.text(cpuX + 6, iy + 27, 'GS19 5AT', sc(175))
+    s.text(cpuX + 6, iy + 37, 'JK04C TCM', sc(215))
+
+    const rx = cpuX + cpuW + 10
+    const rw = iw - (rx - ix)
+    const rows: readonly [string, number, string][] = [
+      ['CODE', 1.0, '1850 100%'],
+      ['CAL ', 1.0, '389 100%'],
+      ['KB  ', 0.94, '4118 ENT'],
+    ]
+    const pulse = (Math.sin(tSec * 2.4) + 1) * 0.5
+    const lblW = 30
+    const valW = 58
+    const barW = Math.max(24, rw - lblW - valW - 4)
+    for (let i = 0; i < rows.length; i++) {
+      const ry = iy + 2 + i * 15
+      s.text(rx, ry + 1, rows[i][0], sc(185))
+      const bx = rx + lblW
+      s.strokeRect(bx, ry, barW, 9, sc(105))
+      const fill = Math.round((barW - 4) * rows[i][1] * (0.9 + 0.1 * pulse))
+      s.heatRect(bx + 2, ry + 2, fill, 5, 0.78 * focus)
+      s.fillRect(bx + 2, ry + 3, fill, 3, sc(i < 2 ? 255 : 215))
+      s.text(bx + barW + 4, ry + 1, rows[i][2], sc(230))
+    }
+    s.text(ix + 2, iy + ih - 8, '35TH LAYOUT · 1850 PPC · 389 TBL · BDM', sc(170))
   } else if (viz === 'rolling-rpm' || viz === 'rolling-speed') {
     const isSpeed = viz === 'rolling-speed'
     const scopeW = Math.floor(iw * 0.71)
@@ -994,8 +1071,8 @@ export function drawStationSchematic(
       'studio-dash': '65X SCROLL-BLIT · 2.5 MS WARM REPAINT',
       'studio-ui': '45 MCP TOOLS · 6 AI CLIS · CANTXGATE',
       'studio-univ': 'MULTI-ROM · ROAD DYNO · DBC + SUBARU SSM2',
-      'studio-sdk': `SDK V1.0 · 21 RCS · ${timelineData.stats.studioTests.toLocaleString('en-US')} TESTS`,
-      'studio-v11': `${timelineData.stats.vqLayouts} LAYOUTS · 15 DTC GRP · WAL + DFED`,
+      'studio-sdk': 'SDK V1.0 · 21 RCS · 1,147 TESTS',
+      'studio-v11': '34 LAYOUTS · 15 DTC GRP · WAL + DFED',
     }
     s.text(ix + 2, iy + ih - 8, sm[viz] ?? 'UNIFIED QT WORKBENCH', sc(185))
   } else {
