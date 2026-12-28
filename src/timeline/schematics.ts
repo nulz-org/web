@@ -568,44 +568,281 @@ export function drawStationSchematic(
     s.text(rx + 4, iy + 34, '0X8725=01 OK', sc(190))
     footText('JK08A CAR · 1064/1064 OK · 148.5K · 0 OVR', 'JK08A · 1064/1064 · 148.5K · 0 OVR', 170)
   } else if (viz === 'tcm-mpc555') {
-    // Bosch GS19 PowerPC MPC555 5AT TCM chip + 100% code/calibration coverage bars
-    const cpuX = ix + 4
-    const cpuW = 80
-    const cpuH = ih - 13
-    s.strokeRect(cpuX, iy, cpuW, cpuH, sc(230))
-    s.heatRect(cpuX + 2, iy + 2, cpuW - 4, 12, 0.48 * focus)
-    for (let p = 0; p < 5; p++) {
-      const py = iy + 6 + p * 8
-      s.hline(ix, cpuX, py, sc(145))
-      s.hline(cpuX + cpuW, cpuX + cpuW + 4, py, sc(145))
-    }
-    s.text(cpuX + 6, iy + 4, 'MPC555 PPC', sc(255))
-    s.text(cpuX + 6, iy + 17, '448K FLASH', sc(200))
-    s.text(cpuX + 6, iy + 27, 'GS19 5AT', sc(175))
-    s.text(cpuX + 6, iy + 37, 'JK04C TCM', sc(215))
+    // RE5R05A 5AT longitudinal cutaway + internal Bosch GS19 TCM under live MPC555 RE probe
+    const rxW = iw < 252 ? 84 : iw < 284 ? 94 : 102
+    const rx = ix + iw - rxW
+    const gx0 = ix + 1
+    const gbW = Math.min(186, rx - gx0 - 9)
+    const midY = iy + 21
+    const panY1 = iy + 48
 
-    const rx = cpuX + cpuW + 10
-    const rw = iw - (rx - ix)
-    const rows: readonly [string, number, string][] = [
-      ['CODE', 1.0, '1850 100%'],
-      ['CAL ', 1.0, '389 100%'],
-      ['KB  ', 0.94, '4118 ENT'],
+    const gears: readonly {
+      readonly lbl: string
+      readonly ratio: number
+      readonly addr: string
+      readonly stages: readonly [boolean, boolean, boolean]
+      readonly tcc: boolean
+      readonly sols: readonly [number, number, number, number, number, number]
+    }[] = [
+      {
+        lbl: 'G1 3.84',
+        ratio: 3.84,
+        addr: '0X049910 HYDR',
+        stages: [true, false, true],
+        tcc: false,
+        sols: [0.88, 0.18, 0.92, 0.85, 0.22, 0.3],
+      },
+      {
+        lbl: 'G2 2.35',
+        ratio: 2.35,
+        addr: '0X042E4C SHFT',
+        stages: [true, true, false],
+        tcc: false,
+        sols: [0.8, 0.25, 0.84, 0.78, 0.88, 0.24],
+      },
+      {
+        lbl: 'G3 1.53',
+        ratio: 1.53,
+        addr: '0X029474 PWM ',
+        stages: [false, true, true],
+        tcc: false,
+        sols: [0.74, 0.4, 0.26, 0.82, 0.9, 0.86],
+      },
+      {
+        lbl: 'G4 1.00',
+        ratio: 1.0,
+        addr: '0X0354F4 TCC ',
+        stages: [true, true, true],
+        tcc: true,
+        sols: [0.72, 0.96, 0.3, 0.92, 0.88, 0.84],
+      },
+      {
+        lbl: 'G5 0.84',
+        ratio: 0.84,
+        addr: '0X02DB08 TRQC',
+        stages: [false, true, true],
+        tcc: true,
+        sols: [0.68, 0.94, 0.86, 0.28, 0.92, 0.9],
+      },
     ]
-    const pulse = (Math.sin(tSec * 2.4) + 1) * 0.5
-    const lblW = 30
-    const valW = 58
-    const barW = Math.max(24, rw - lblW - valW - 4)
-    for (let i = 0; i < rows.length; i++) {
-      const ry = iy + 2 + i * 15
-      s.text(rx, ry + 1, rows[i][0], sc(185))
-      const bx = rx + lblW
-      s.strokeRect(bx, ry, barW, 9, sc(105))
-      const fill = Math.round((barW - 4) * rows[i][1] * (0.9 + 0.1 * pulse))
-      s.heatRect(bx + 2, ry + 2, fill, 5, 0.78 * focus)
-      s.fillRect(bx + 2, ry + 3, fill, 3, sc(i < 2 ? 255 : 215))
-      s.text(bx + barW + 4, ry + 1, rows[i][2], sc(230))
+    const gIdx = Math.floor(tSec * 0.78) % gears.length
+    const curG = gears[gIdx]
+
+    const bx0 = gx0
+    const bx1 = gx0 + Math.round(gbW * 0.27)
+    const mx0 = bx1
+    const mx1 = gx0 + Math.round(gbW * 0.77)
+    const tx0 = mx1
+    const tx1 = gx0 + gbW - 1
+
+    // Bellhousing flange & tapered contour
+    s.vline(bx0, midY - 19, midY + 19, sc(205))
+    s.vline(bx0 + 1, midY - 19, midY + 19, sc(125))
+    s.hline(bx0, bx0 + 4, midY - 19, sc(185))
+    s.hline(bx0, bx0 + 4, midY + 19, sc(185))
+    s.line(bx0 + 4, midY - 19, bx1, midY - 13, sc(185))
+    s.line(bx0 + 4, midY + 19, bx1, midY + 13, sc(185))
+
+    // Torque converter (TCC) inside bellhousing
+    const tcX0 = bx0 + 6
+    const tcX1 = bx1 - 4
+    const tcY0 = midY - 12
+    const tcY1 = midY + 12
+    const tcMidX = (tcX0 + tcX1) >> 1
+    if (curG.tcc) {
+      s.heatRect(tcX0 + 2, tcY0 + 3, Math.max(3, tcMidX - tcX0 - 2), tcY1 - tcY0 - 5, 0.68 * focus)
     }
-    footText('35TH LAYOUT · 1850 PPC · 389 TBL · BDM', '35TH · 1850 PPC · 389 TBL · BSL/BDM', 170)
+    const tcC = sc(curG.tcc ? 250 : 165)
+    s.hline(tcX0 + 3, tcX1 - 3, tcY0, tcC)
+    s.hline(tcX0 + 3, tcX1 - 3, tcY1, tcC)
+    s.vline(tcX0, tcY0 + 3, tcY1 - 3, tcC)
+    s.vline(tcX1, tcY0 + 3, tcY1 - 3, tcC)
+    s.line(tcX0, tcY0 + 3, tcX0 + 3, tcY0, tcC)
+    s.line(tcX1 - 3, tcY0, tcX1, tcY0 + 3, tcC)
+    s.line(tcX0, tcY1 - 3, tcX0 + 3, tcY1, tcC)
+    s.line(tcX1 - 3, tcY1, tcX1, tcY1 - 3, tcC)
+    s.vline(tcMidX, tcY0 + 2, tcY1 - 2, sc(curG.tcc ? 245 : 105), 2)
+    if (curG.tcc) s.vline(tcX0 + 2, tcY0 + 4, tcY1 - 4, sc(255))
+    const impPhase = Math.floor(tSec * 14) % 4
+    for (let v = 0; v < 4; v++) {
+      const vy = tcY0 + 3 + ((v * 5 + impPhase) % (tcY1 - tcY0 - 5))
+      s.hline(tcMidX + 2, tcX1 - 2, vy, sc(155))
+    }
+
+    // Main gearbox housing + top cooling ribs + oil pan sump
+    s.hline(mx0, mx1, midY - 13, sc(185))
+    for (let ribX = mx0 + 5; ribX <= mx1 - 6; ribX += 7) {
+      s.set(ribX, midY - 14, sc(115))
+    }
+    s.hline(mx0, mx0 + 4, midY + 13, sc(175))
+    s.hline(mx1 - 4, mx1, midY + 13, sc(175))
+    s.vline(mx0, midY - 13, midY - 6, sc(115))
+    s.vline(mx0, midY + 6, midY + 13, sc(115))
+    s.vline(mx1, midY - 12, midY - 5, sc(115))
+    s.vline(mx1, midY + 5, midY + 12, sc(115))
+    // Oil pan walls
+    s.vline(mx0 + 4, midY + 13, panY1 - 2, sc(170))
+    s.line(mx0 + 4, panY1 - 2, mx0 + 6, panY1, sc(170))
+    s.hline(mx0 + 6, mx1 - 6, panY1, sc(170))
+    s.line(mx1 - 6, panY1, mx1 - 4, panY1 - 2, sc(170))
+    s.vline(mx1 - 4, midY + 13, panY1 - 2, sc(170))
+
+    // Tailhousing cone + output shaft + 20T OSS reluctor
+    s.line(tx0, midY - 12, tx1 - 7, midY - 5, sc(180))
+    s.line(tx0, midY + 12, tx1 - 7, midY + 5, sc(180))
+    s.strokeRect(tx1 - 7, midY - 5, 4, 11, sc(195))
+
+    // Central mainshaft & live torque flow pulses
+    s.hline(tcMidX, tx1, midY - 1, sc(135))
+    s.hline(tcMidX, tx1, midY + 1, sc(135))
+    const shaftLen = Math.max(8, tx1 - tcMidX - 4)
+    for (let p = 0; p < 3; p++) {
+      const px = tcMidX + 2 + (((tSec * 42 + p * (shaftLen / 3)) % shaftLen) | 0)
+      s.hline(px, Math.min(tx1 - 1, px + 3), midY, sc(255))
+    }
+
+    // 3 planetary gearsets + multi-plate clutch packs inside main case
+    const innerW = mx1 - mx0 - 8
+    const slotGap = 3
+    const slotW = Math.floor((innerW - slotGap * 2) / 3)
+    const gwP = Math.max(9, Math.floor(slotW * 0.56))
+    const toothStep = Math.floor(tSec * 12) % 3
+    const stageCenters: number[] = []
+    for (let k = 0; k < 3; k++) {
+      const sx0 = mx0 + 4 + k * (slotW + slotGap)
+      const active = curG.stages[k]
+      stageCenters.push(sx0 + (slotW >> 1))
+      if (active) {
+        s.heatRect(sx0 + 1, midY - 10, slotW - 2, 21, 0.72 * focus)
+      }
+      const cGear = sc(active ? 255 : 120)
+      const cTooth = sc(active ? 245 : 92)
+      // Upper & lower planet gears
+      s.strokeRect(sx0, midY - 11, gwP, 8, cGear)
+      s.strokeRect(sx0, midY + 4, gwP, 8, cGear)
+      // Animated planet gear teeth & sun collar on mainshaft
+      for (let tx = sx0 + 2 + ((toothStep + k) % 2); tx < sx0 + gwP - 1; tx += 2) {
+        s.set(tx, midY - 3, cTooth)
+        s.set(tx, midY + 3, cTooth)
+        s.vline(tx, midY - 9, midY - 5, sc(active ? 195 : 75))
+        s.vline(tx, midY + 6, midY + 10, sc(active ? 195 : 75))
+      }
+      s.fillRect(sx0 + 2, midY - 2, Math.max(3, gwP - 4), 5, sc(active ? 245 : 130))
+      // Multi-plate clutch discs beside planet carrier
+      const clX0 = sx0 + gwP + 1
+      const clX1 = sx0 + slotW - 1
+      const clStep = Math.max(2, Math.floor((clX1 - clX0) / 2))
+      for (let cx = clX0; cx <= clX1; cx += clStep) {
+        s.vline(cx, midY - 10, midY - 3, sc(active ? 255 : 105))
+        s.vline(cx, midY + 4, midY + 11, sc(active ? 255 : 105))
+      }
+    }
+
+    // 20T OSS reluctor wheel rotating at outputSpeed = input / ratio
+    const ossX = tx0 + Math.max(6, Math.round((tx1 - tx0) * 0.34))
+    const ossPhase = Math.floor((tSec * 20) / curG.ratio) % 3
+    s.strokeRect(ossX - 2, midY - 6, 5, 13, sc(215))
+    for (let ty = midY - 5 + ossPhase; ty <= midY + 5; ty += 3) {
+      s.hline(ossX - 1, ossX + 1, ty, sc(255))
+    }
+    // OSS magnetic pickup sensor
+    s.vline(ossX, midY - 10, midY - 7, sc(ossPhase === 0 ? 255 : 155))
+
+    // Integrated Bosch GS19 TCM + 6x 800Hz PWM solenoids in the oil pan
+    const tcmX0 = mx0 + 6
+    const tcmX1 = mx1 - 6
+    const tcmY0 = iy + 36
+    const tcmH = 11
+    const tcmW = tcmX1 - tcmX0
+    s.strokeRect(tcmX0, tcmY0, tcmW, tcmH, sc(240))
+    s.heatRect(tcmX0 + 1, tcmY0 + 1, tcmW - 2, tcmH - 2, 0.36 * focus)
+    s.text(tcmX0 + 3, tcmY0 + 2, 'GS19', sc(255))
+    const solX0 = tcmX0 + 28
+    const solAvail = Math.max(12, tcmX1 - 3 - solX0)
+    const solStep = Math.max(3, Math.floor(solAvail / 6))
+    const solW = solStep >= 5 ? 3 : 2
+    for (let i = 0; i < 6; i++) {
+      const sx = solX0 + i * solStep
+      if (sx + solW > tcmX1 - 1) break
+      const duty = curG.sols[i] * (0.84 + 0.16 * Math.sin(tSec * 11 + i * 1.4))
+      const bh = Math.max(2, Math.min(7, Math.round(duty * 7)))
+      s.fillRect(sx, tcmY0 + 9 - bh, solW, bh, sc(duty > 0.65 ? 255 : 155))
+    }
+    // Hydraulic feed pulses from GS19 valve body up into engaged clutches
+    const hydU = (tSec * 3.6) % 1
+    for (let k = 0; k < 3; k++) {
+      if (!curG.stages[k]) continue
+      const hx = stageCenters[k]
+      s.vline(hx, midY + 12, tcmY0 - 1, sc(125), 1)
+      const py = Math.round(tcmY0 - 1 - hydU * (tcmY0 - midY - 13))
+      s.fillRect(hx - 1, py, 2, 2, sc(255))
+    }
+
+    // Active gear ratio badge in the open pocket above tailhousing
+    s.text(gx0 + gbW - s.textWidth(curG.lbl), iy, curG.lbl, sc(255))
+
+    // Live X-ray reverse-engineering scanline sweeping across bellhousing, planetaries & GS19
+    const scanMaxX = Math.max(bx0 + 12, mx1 - 2)
+    const scanSpan = Math.max(8, scanMaxX - (bx0 + 4))
+    const scanX = bx0 + 4 + (((tSec * 22) % scanSpan) | 0)
+    s.vline(scanX, iy + 2, panY1, sc(105), 2)
+    s.hline(scanX - 1, scanX + 1, iy + 1, sc(230))
+    s.hline(scanX - 1, scanX + 1, panY1 + 1, sc(230))
+    s.heatRect(scanX - 1, midY - 11, 3, 24, 0.22 * focus)
+
+    // Probe leader wire from internal GS19 TCM to MPC555 RE inspector panel
+    const wireStartX = mx1 - 4
+    const wireY0 = tcmY0 + 5
+    const wireMidX = rx - 5
+    const wireEndX = rx - 3
+    const wireY1 = iy + 17
+    s.hline(wireStartX, wireMidX, wireY0, sc(185))
+    s.vline(wireMidX, wireY1, wireY0, sc(185))
+    s.hline(wireMidX, wireEndX, wireY1, sc(220))
+    const seg1 = wireMidX - wireStartX
+    const seg2 = wireY0 - wireY1
+    const seg3 = wireEndX - wireMidX
+    const totalLen = Math.max(1, seg1 + seg2 + seg3)
+    const dist = (tSec * 52) % totalLen
+    let pxDot: number
+    let pyDot = wireY0
+    if (dist < seg1) {
+      pxDot = Math.round(wireStartX + dist)
+    } else if (dist < seg1 + seg2) {
+      pxDot = wireMidX
+      pyDot = Math.round(wireY0 - (dist - seg1))
+    } else {
+      pxDot = Math.round(wireMidX + (dist - seg1 - seg2))
+      pyDot = wireY1
+    }
+    s.fillRect(pxDot - 1, pyDot - 1, 3, 3, sc(255))
+
+    // Right RE inspector panel: MPC555 PPC disassembly lock & 100% RE coverage
+    s.strokeRect(rx, iy, rxW, 11, sc(230))
+    s.heatRect(rx + 1, iy + 1, rxW - 2, 9, 0.45 * focus)
+    const hdrTxt = 'MPC555 PPC'
+    s.text(rx + ((rxW - s.textWidth(hdrTxt)) >> 1), iy + 2, hdrTxt, sc(255))
+
+    const addrTxt = rxW >= 94 ? `> ${curG.addr.trim()}` : curG.addr.trim()
+    s.text(rx, iy + 14, addrTxt, sc(250))
+
+    const pulse = (Math.sin(tSec * 2.4) + 1) * 0.5
+    const barW = rxW
+    const fillW = Math.round((barW - 2) * (0.94 + 0.06 * pulse))
+
+    s.text(rx, iy + 25, 'CODE 1850', sc(200))
+    s.text(rx + rxW - 23, iy + 25, '100%', sc(255))
+    s.strokeRect(rx, iy + 33, barW, 4, sc(110))
+    s.heatRect(rx + 1, iy + 34, fillW, 2, 0.8 * focus)
+    s.fillRect(rx + 1, iy + 34, fillW, 2, sc(255))
+
+    s.text(rx, iy + 39, 'CAL  389', sc(200))
+    s.text(rx + rxW - 23, iy + 39, '100%', sc(255))
+    s.strokeRect(rx, iy + 47, barW, 4, sc(110))
+    s.heatRect(rx + 1, iy + 48, fillW, 2, 0.78 * focus)
+    s.fillRect(rx + 1, iy + 48, fillW, 2, sc(235))
+
+    footText('RE5R05A 5AT · 35TH LAYOUT · 4118 KB · BDM', 'RE5R05A 5AT · 35TH · 4118 KB · BDM', 170)
   } else if (viz === 'rolling-rpm' || viz === 'rolling-speed') {
     const isSpeed = viz === 'rolling-speed'
     const scopeW = Math.floor(iw * 0.71)
