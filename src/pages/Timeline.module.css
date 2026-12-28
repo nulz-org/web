@@ -55,7 +55,7 @@
   height: 19300px;
 }
 
-.root[data-touch='1'] .scrollDriver {
+.root[data-touch='1'][data-engine] .scrollDriver {
   height: 11400px;
 }
 
