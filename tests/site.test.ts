@@ -816,8 +816,10 @@ test('GTM/GA4 analytics validates IDs, gates execution to production HTTPS hosts
       gtag: (...args: unknown[]) => prodCalls.push(args),
     }
     trackEvent('studio_download', { platform: 'macOS', arch: 'arm64', version: undefined })
+    trackEvent('studio_releases_click')
     assert.deepEqual(prodCalls, [
       ['event', 'studio_download', { platform: 'macOS', arch: 'arm64' }],
+      ['event', 'studio_releases_click', undefined],
     ])
   } finally {
     if (previousWindow === undefined) delete (globalThis as Record<string, unknown>).window
