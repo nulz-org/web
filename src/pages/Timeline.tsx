@@ -21,6 +21,8 @@ export default function Timeline() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const scrollDriverRef = useRef<HTMLDivElement>(null)
   const sceneDomRef = useRef<HTMLDivElement>(null)
+  const railScrubRef = useRef<HTMLDivElement>(null)
+  const lvhProbeRef = useRef<HTMLDivElement>(null)
   const stationRefs = useRef<Array<HTMLElement | null>>([])
   const engineRef = useRef<TimelineEngineHandle | null>(null)
 
@@ -30,7 +32,19 @@ export default function Timeline() {
     const canvas = canvasRef.current
     const scrollDriver = scrollDriverRef.current
     const sceneDom = sceneDomRef.current
-    if (!rootEl || !viewportEl || !canvas || !scrollDriver || !sceneDom) return
+    const railScrubEl = railScrubRef.current
+    const lvhProbeEl = lvhProbeRef.current
+    if (
+      !rootEl ||
+      !viewportEl ||
+      !canvas ||
+      !scrollDriver ||
+      !sceneDom ||
+      !railScrubEl ||
+      !lvhProbeEl
+    ) {
+      return
+    }
 
     const params = new URLSearchParams(window.location.search)
     const dispParam = params.get('disp')
@@ -49,6 +63,8 @@ export default function Timeline() {
       canvas,
       scrollDriver,
       sceneDom,
+      railScrubEl,
+      lvhProbeEl,
       stationEls: els,
       initialDisp: initDisp,
       initialStop: initStop,
@@ -83,6 +99,7 @@ export default function Timeline() {
       <div className={styles.scrollDriver} ref={scrollDriverRef} />
 
       <div className={styles.viewport} ref={viewportRef}>
+        <div className={styles.lvhProbe} ref={lvhProbeRef} aria-hidden="true" />
         <canvas
           ref={canvasRef}
           className={styles.stage}
@@ -140,7 +157,7 @@ export default function Timeline() {
                       <strong>[D]</strong> DISP
                     </span>
                     <span className={styles.mobHint}>
-                      SWIPE · DRAG LEFT RAIL · <strong>PLAY</strong>
+                      SCROLL · DRAG LEFT RAIL · <strong>PLAY</strong>
                     </span>
                     <div className={styles.stLinks}>
                       <button
@@ -226,17 +243,6 @@ export default function Timeline() {
                     <div className={styles.stLinks}>
                       <button
                         type="button"
-                        className={`${styles.jumpBtn} ${styles.mobStep}`}
-                        aria-label="Previous milestone"
-                        onClick={ev => {
-                          ev.stopPropagation()
-                          engineRef.current?.stepStation(-1)
-                        }}
-                      >
-                        &lt;- PREV
-                      </button>
-                      <button
-                        type="button"
                         className={`${styles.jumpBtn} ${styles.jumpPrimary}`}
                         onClick={ev => {
                           ev.stopPropagation()
@@ -292,28 +298,6 @@ export default function Timeline() {
                     · CH <strong>{tr.total} CMT</strong>
                   </span>
                   <div className={styles.stLinks}>
-                    <button
-                      type="button"
-                      className={`${styles.jumpBtn} ${styles.mobStep}`}
-                      aria-label="Previous milestone"
-                      onClick={ev => {
-                        ev.stopPropagation()
-                        engineRef.current?.stepStation(-1)
-                      }}
-                    >
-                      &lt;- PREV
-                    </button>
-                    <button
-                      type="button"
-                      className={`${styles.jumpBtn} ${styles.mobStep}`}
-                      aria-label="Next milestone"
-                      onClick={ev => {
-                        ev.stopPropagation()
-                        engineRef.current?.stepStation(1)
-                      }}
-                    >
-                      NEXT -&gt;
-                    </button>
                     {up.map(u => (
                       <button
                         key={`up-${u.id}`}
@@ -346,6 +330,8 @@ export default function Timeline() {
             )
           })}
         </div>
+
+        <div className={styles.railScrub} ref={railScrubRef} aria-hidden="true" />
 
         <div className={styles.topHud} data-hud="true">
           <a href={home} className={styles.backLink}>

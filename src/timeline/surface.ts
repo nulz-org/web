@@ -60,7 +60,29 @@ const FONT_5X7: Record<string, readonly string[]> = {
   '&': ['01100', '10010', '10100', '01000', '10101', '10010', '01101'],
 }
 
-const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5] as const
+const BAYER4 = new Uint8Array([0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5])
+const BAYER_THRESH_256 = new Uint16Array(16)
+for (let i = 0; i < 16; i++) BAYER_THRESH_256[i] = Math.round(((BAYER4[i] + 0.5) / 16) * 256)
+
+// Precompiled 5x7 font bitmasks (7 bytes per ASCII char, bit 4..0 = left..right pixel)
+const FONT_MASKS = new Uint8Array(256 * 7)
+function encodeGlyph(code: number, rows: readonly string[]) {
+  const base = code * 7
+  for (let gy = 0; gy < 7; gy++) {
+    const r = rows[gy] ?? '00000'
+    let mask = 0
+    for (let gx = 0; gx < 5; gx++) {
+      if (r[gx] === '1') mask |= 1 << (4 - gx)
+    }
+    FONT_MASKS[base + gy] = mask
+  }
+}
+for (const [ch, rows] of Object.entries(FONT_5X7)) {
+  const code = ch.charCodeAt(0)
+  if (code < 256) encodeGlyph(code, rows)
+  const lower = ch.toLowerCase().charCodeAt(0)
+  if (lower < 256 && lower !== code) encodeGlyph(lower, rows)
+}
 
 export class PixelSurface {
   readonly w: number
@@ -69,8 +91,9 @@ export class PixelSurface {
   readonly H: Uint8Array
   readonly bw: number
   readonly bh: number
-  readonly b1: Float32Array
-  readonly b2: Float32Array
+  readonly b1: Uint8Array
+  readonly b2: Uint8Array
+  readonly rowActive: Uint8Array
   clipY0 = 0
   clipY1: number
 
@@ -81,8 +104,9 @@ export class PixelSurface {
     this.H = new Uint8Array(w * h)
     this.bw = (w + 1) >> 1
     this.bh = (h + 1) >> 1
-    this.b1 = new Float32Array(this.bw * this.bh)
-    this.b2 = new Float32Array(this.bw * this.bh)
+    this.b1 = new Uint8Array(this.bw * this.bh)
+    this.b2 = new Uint8Array(this.bw * this.bh)
+    this.rowActive = new Uint8Array(this.bh)
     this.clipY1 = h
   }
 
@@ -124,15 +148,19 @@ export class PixelSurface {
     const iy0 = Math.max(this.clipY0, y0 | 0)
     const ix1 = Math.min(this.w, (x0 + w) | 0)
     const iy1 = Math.min(this.clipY1, (y0 + h) | 0)
-    const level = Math.min(1, intensity)
-    const val = Math.round(48 + level * 207)
+    if (ix0 >= ix1 || iy0 >= iy1) return
+    const level = intensity > 1 ? 1 : intensity
+    const lvl256 = (level * 256) | 0
+    const val = (48 + level * 207 + 0.5) | 0
+    const H = this.H
+    const sw = this.w
     for (let y = iy0; y < iy1; y++) {
       const by = (y & 3) << 2
-      const row = y * this.w
+      const row = y * sw
       for (let x = ix0; x < ix1; x++) {
-        if (level > (BAYER4[by | (x & 3)] + 0.5) / 16) {
+        if (lvl256 > BAYER_THRESH_256[by | (x & 3)]) {
           const i = row + x
-          if (val > this.H[i]) this.H[i] = val
+          if (val > H[i]) H[i] = val
         }
       }
     }
@@ -143,12 +171,15 @@ export class PixelSurface {
     const iy0 = Math.max(this.clipY0, y0 | 0)
     const ix1 = Math.min(this.w, (x0 + w) | 0)
     const iy1 = Math.min(this.clipY1, (y0 + h) | 0)
+    if (ix0 >= ix1 || iy0 >= iy1) return
+    const L = this.L
+    const H = this.H
+    const sw = this.w
     for (let y = iy0; y < iy1; y++) {
-      const row = y * this.w
-      for (let x = ix0; x < ix1; x++) {
-        this.L[row + x] = 0
-        if (clearHeat) this.H[row + x] = 0
-      }
+      const a = y * sw + ix0
+      const b = y * sw + ix1
+      L.fill(0, a, b)
+      if (clearHeat) H.fill(0, a, b)
     }
   }
 
@@ -343,16 +374,36 @@ export class PixelSurface {
   text(x: number, y: number, str: string, v: number, overwrite = false) {
     x |= 0
     y |= 0
+    const len = str.length
+    if (y + 7 <= this.clipY0 || y >= this.clipY1 || len === 0) return
+    const sw = this.w
+    const L = this.L
+    const cy0 = this.clipY0
+    const cy1 = this.clipY1
     let cx = x
-    for (let i = 0; i < str.length; i++) {
-      const ch = str[i] ?? ' '
-      const glyph = FONT_5X7[ch] ?? FONT_5X7[ch.toUpperCase()] ?? FONT_5X7[' ']
-      for (let gy = 0; gy < 7; gy++) {
-        const row = glyph[gy] ?? '00000'
-        for (let gx = 0; gx < 5; gx++) {
-          if (row[gx] === '1') {
-            if (overwrite) this.put(cx + gx, y + gy, v)
-            else this.set(cx + gx, y + gy, v)
+    for (let i = 0; i < len; i++) {
+      if (cx >= sw) break
+      if (cx + 5 > 0) {
+        const code = str.charCodeAt(i)
+        const base = (code < 256 ? code : 32) * 7
+        for (let gy = 0; gy < 7; gy++) {
+          const py = y + gy
+          if (py < cy0 || py >= cy1) continue
+          const mask = FONT_MASKS[base + gy]
+          if (mask === 0) continue
+          const row = py * sw + cx
+          if (overwrite) {
+            if (mask & 16 && cx >= 0) L[row] = v
+            if (mask & 8 && cx + 1 >= 0 && cx + 1 < sw) L[row + 1] = v
+            if (mask & 4 && cx + 2 >= 0 && cx + 2 < sw) L[row + 2] = v
+            if (mask & 2 && cx + 3 >= 0 && cx + 3 < sw) L[row + 3] = v
+            if (mask & 1 && cx + 4 >= 0 && cx + 4 < sw) L[row + 4] = v
+          } else {
+            if (mask & 16 && cx >= 0 && v > L[row]) L[row] = v
+            if (mask & 8 && cx + 1 >= 0 && cx + 1 < sw && v > L[row + 1]) L[row + 1] = v
+            if (mask & 4 && cx + 2 >= 0 && cx + 2 < sw && v > L[row + 2]) L[row + 2] = v
+            if (mask & 2 && cx + 3 >= 0 && cx + 3 < sw && v > L[row + 3]) L[row + 3] = v
+            if (mask & 1 && cx + 4 >= 0 && cx + 4 < sw && v > L[row + 4]) L[row + 4] = v
           }
         }
       }
@@ -425,24 +476,75 @@ const THERM_INK_STOPS = [
   [255, 240, 168],
 ] as const
 
+const IS_LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1
+function packRGBA(r: number, g: number, b: number) {
+  return IS_LITTLE_ENDIAN
+    ? ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0
+    : ((r << 24) | (g << 16) | (b << 8) | 255) >>> 0
+}
+
+const LUT_NA32 = new Uint32Array(256)
+const LUT_CVBS32 = new Uint32Array(256)
+const LUT_IRON32 = new Uint32Array(256)
+const LUT_THERM_LV_BG32 = new Uint32Array(256)
+const THERM_ALPHA_256 = new Uint16Array(256)
+const BLOOM_EXTRACT = new Uint8Array(256)
+
 for (let i = 0; i < 256; i++) {
   const t = i / 255
   const [nr, ng, nb] = lerpRGB(NA_STOPS, t)
   LUT_NA[i * 3] = nr
   LUT_NA[i * 3 + 1] = ng
   LUT_NA[i * 3 + 2] = nb
+  LUT_NA32[i] = packRGBA(nr, ng, nb)
+
   const [cr, cg, cb] = lerpRGB(CVBS_STOPS, t)
   LUT_CVBS[i * 3] = cr
   LUT_CVBS[i * 3 + 1] = cg
   LUT_CVBS[i * 3 + 2] = cb
+  LUT_CVBS32[i] = packRGBA(cr, cg, cb)
+
   const [ir, ig, ib] = lerpRGB(IRON_STOPS, t)
   LUT_IRON[i * 3] = ir
   LUT_IRON[i * 3 + 1] = ig
   LUT_IRON[i * 3 + 2] = ib
+  LUT_IRON32[i] = packRGBA(ir, ig, ib)
+
   const [tr, tg, tb] = lerpRGB(THERM_INK_STOPS, t)
   LUT_THERM_INK[i * 3] = tr
   LUT_THERM_INK[i * 3 + 1] = tg
   LUT_THERM_INK[i * 3 + 2] = tb
+
+  const a = Math.min(1, 0.45 + t * 0.55)
+  THERM_ALPHA_256[i] = Math.round(a * 256)
+  const br = (7 * (1 - a) + tr * a) | 0
+  const bg = (6 * (1 - a) + tg * a) | 0
+  const bb = (10 * (1 - a) + tb * a) | 0
+  LUT_THERM_LV_BG32[i] = packRGBA(br, bg, bb)
+
+  BLOOM_EXTRACT[i] = i > 170 ? Math.round(((i - 170) / 85) * 255) : 0
+}
+
+const BG_NA32 = LUT_NA32[0]
+const BG_CVBS32 = LUT_CVBS32[0]
+const BG_THERM32 = packRGBA(7, 6, 10)
+
+export function buildLutTextureData(): Uint8Array {
+  const data = new Uint8Array(256 * 4 * 4)
+  const rows = [LUT_NA, LUT_CVBS, LUT_IRON, LUT_THERM_INK]
+  for (let r = 0; r < 4; r++) {
+    const src = rows[r]
+    const base = r * 256 * 4
+    for (let i = 0; i < 256; i++) {
+      const si = i * 3
+      const di = base + i * 4
+      data[di] = src[si]
+      data[di + 1] = src[si + 1]
+      data[di + 2] = src[si + 2]
+      data[di + 3] = 255
+    }
+  }
+  return data
 }
 
 export function presentSurface(
@@ -451,92 +553,108 @@ export function presentSurface(
   imgData: ImageData,
   dispMode: DisplayMode,
 ) {
-  const { w, h, L, H, bw, bh, b1, b2 } = surf
-  const out = imgData.data
+  const { w, h, L, H, bw, bh, b1, b2, rowActive } = surf
+  const out32 = new Uint32Array(imgData.data.buffer, imgData.data.byteOffset, w * h)
 
+  // 1. Half-res bloom threshold extract with per-row sparsity mask
+  const h1 = h - 1
+  const w1 = w - 1
   for (let by = 0; by < bh; by++) {
-    const sy = Math.min(h - 1, by << 1)
-    const row0 = sy * w
-    const row1 = Math.min(h - 1, sy + 1) * w
+    const sy = by << 1
+    const row0 = (sy < h1 ? sy : h1) * w
+    const row1 = (sy + 1 < h1 ? sy + 1 : h1) * w
     const brow = by * bw
+    let any = 0
     for (let bx = 0; bx < bw; bx++) {
-      const sx = Math.min(w - 1, bx << 1)
-      const sx1 = Math.min(w - 1, sx + 1)
-      const m = Math.max(L[row0 + sx], L[row0 + sx1], L[row1 + sx], L[row1 + sx1])
-      b1[brow + bx] = m > 170 ? (m - 170) / 85 : 0
-    }
-  }
-  for (let by = 0; by < bh; by++) {
-    const brow = by * bw
-    for (let bx = 0; bx < bw; bx++) {
-      let s = 0
-      for (let k = -2; k <= 2; k++) {
-        const xx = bx + k
-        if (xx >= 0 && xx < bw) s += b1[brow + xx]
+      const sx = bx << 1
+      const sx0 = sx < w1 ? sx : w1
+      const sx1 = sx + 1 < w1 ? sx + 1 : w1
+      let m = L[row0 + sx0]
+      const m1 = L[row0 + sx1]
+      const m2 = L[row1 + sx0]
+      const m3 = L[row1 + sx1]
+      if (m1 > m) m = m1
+      if (m2 > m) m = m2
+      if (m3 > m) m = m3
+      if (m > 170) {
+        b1[brow + bx] = BLOOM_EXTRACT[m]
+        any = 1
+      } else {
+        b1[brow + bx] = 0
       }
-      b2[brow + bx] = s * 0.2
     }
+    rowActive[by] = any
   }
+
+  // 2. Separable 5-tap horizontal blur (O(1) running sum, skips empty rows)
   for (let by = 0; by < bh; by++) {
     const brow = by * bw
-    for (let bx = 0; bx < bw; bx++) {
-      let s = 0
-      for (let k = -2; k <= 2; k++) {
-        const yy = by + k
-        if (yy >= 0 && yy < bh) s += b2[yy * bw + bx]
-      }
-      b1[brow + bx] = s * 0.2
+    if (rowActive[by] === 0) {
+      b2.fill(0, brow, brow + bw)
+      continue
+    }
+    let sum = b1[brow] + (bw > 1 ? b1[brow + 1] : 0) + (bw > 2 ? b1[brow + 2] : 0)
+    b2[brow] = (sum * 51) >> 8
+    for (let bx = 1; bx < bw; bx++) {
+      if (bx + 2 < bw) sum += b1[brow + bx + 2]
+      if (bx - 3 >= 0) sum -= b1[brow + bx - 3]
+      b2[brow + bx] = (sum * 51) >> 8
     }
   }
 
-  for (let y = 0; y < h; y++) {
-    const row = y * w
-    const brow = (y >> 1) * bw
-    for (let x = 0; x < w; x++) {
-      const i = row + x
-      const lv = L[i]
-      const hv = H[i]
-      const b = b1[brow + (x >> 1)]
-      const p = i << 2
+  // 3. Separable 5-tap vertical blur (skips rows outside active vertical halo)
+  for (let by = 0; by < bh; by++) {
+    const brow = by * bw
+    const y0 = by > 1 ? by - 2 : 0
+    const y1 = by + 2 < bh ? by + 2 : bh - 1
+    let active = 0
+    for (let yy = y0; yy <= y1; yy++) {
+      if (rowActive[yy]) {
+        active = 1
+        break
+      }
+    }
+    if (!active) {
+      b1.fill(0, brow, brow + bw)
+      continue
+    }
+    const r0 = (by >= 2 ? by - 2 : -1) * bw
+    const r1 = (by >= 1 ? by - 1 : -1) * bw
+    const r2 = by * bw
+    const r3 = (by + 1 < bh ? by + 1 : -1) * bw
+    const r4 = (by + 2 < bh ? by + 2 : -1) * bw
+    for (let bx = 0; bx < bw; bx++) {
+      let s = b2[r2 + bx]
+      if (r0 >= 0) s += b2[r0 + bx]
+      if (r1 >= 0) s += b2[r1 + bx]
+      if (r3 >= 0) s += b2[r3 + bx]
+      if (r4 >= 0) s += b2[r4 + bx]
+      b1[brow + bx] = (s * 51) >> 8
+    }
+  }
 
-      if (dispMode === 'na589') {
-        const comb = Math.min(255, Math.max(lv, (hv * 0.56) | 0) + ((b * 92) | 0))
-        const li = comb * 3
-        out[p] = LUT_NA[li]
-        out[p + 1] = LUT_NA[li + 1]
-        out[p + 2] = LUT_NA[li + 2]
-        out[p + 3] = 255
-      } else if (dispMode === 'cvbs') {
-        const comb = Math.min(255, Math.max(lv, (hv * 0.5) | 0) + ((b * 80) | 0))
-        const li = comb * 3
-        let r = LUT_CVBS[li]
-        let g = LUT_CVBS[li + 1]
-        let bl = LUT_CVBS[li + 2]
-        const lPrev = x > 0 ? L[i - 1] : 0
-        const lNext = x + 1 < w ? L[i + 1] : 0
-        const edge = (lv - lPrev) * 0.65 + (lv - lNext) * 0.35
-        if (Math.abs(edge) > 36) {
-          const phase = (x + ((y & 1) << 1)) & 3
-          const amt = Math.min(1, Math.abs(edge) / 220) * 44
-          if (phase === 0 || phase === 1) {
-            r = Math.min(255, r + amt * 0.42)
-            g = Math.max(0, g - amt * 0.36)
-            bl = Math.min(255, bl + amt * 1.15)
-          } else {
-            r = Math.max(0, r - amt * 0.3)
-            g = Math.min(255, g + amt * 0.55)
-            bl = Math.min(255, bl + amt * 0.85)
+  // 4. Mode-specialized 32-bit compositing with sparse background skip (~85% empty pixels)
+  if (dispMode === 'therm') {
+    out32.fill(BG_THERM32)
+    for (let y = 0; y < h; y++) {
+      const row = y * w
+      const brow = (y >> 1) * bw
+      for (let x = 0; x < w; x++) {
+        const i = row + x
+        const lv = L[i]
+        const hv = H[i]
+        const bv = b1[brow + (x >> 1)]
+        if ((lv | hv | bv) === 0) continue
+        if (bv <= 5) {
+          if (hv === 0) {
+            out32[i] = LUT_THERM_LV_BG32[lv]
+            continue
+          }
+          if (lv === 0) {
+            out32[i] = LUT_IRON32[hv]
+            continue
           }
         }
-        if (b > 0.03) {
-          bl = Math.min(255, bl + b * 42)
-          r = Math.min(255, r + b * 14)
-        }
-        out[p] = r
-        out[p + 1] = g
-        out[p + 2] = bl
-        out[p + 3] = 255
-      } else {
         let r = 7
         let g = 6
         let bl = 10
@@ -547,21 +665,92 @@ export function presentSurface(
           bl = LUT_IRON[hi + 2]
         }
         if (lv > 0) {
-          const li = Math.min(255, lv) * 3
-          const a = Math.min(1, 0.45 + (lv / 255) * 0.55)
-          r = (r * (1 - a) + LUT_THERM_INK[li] * a) | 0
-          g = (g * (1 - a) + LUT_THERM_INK[li + 1] * a) | 0
-          bl = (bl * (1 - a) + LUT_THERM_INK[li + 2] * a) | 0
+          const li = lv * 3
+          const a = THERM_ALPHA_256[lv]
+          const inv = 256 - a
+          r = (r * inv + LUT_THERM_INK[li] * a) >> 8
+          g = (g * inv + LUT_THERM_INK[li + 1] * a) >> 8
+          bl = (bl * inv + LUT_THERM_INK[li + 2] * a) >> 8
         }
-        if (b > 0.02) {
-          r = Math.min(255, r + b * 64)
-          g = Math.min(255, g + b * 44)
-          bl = Math.min(255, bl + b * 16)
+        if (bv > 5) {
+          r += bv >> 2
+          g += (bv * 44) >> 8
+          bl += bv >> 4
+          if (r > 255) r = 255
+          if (g > 255) g = 255
+          if (bl > 255) bl = 255
         }
-        out[p] = r
-        out[p + 1] = g
-        out[p + 2] = bl
-        out[p + 3] = 255
+        out32[i] = packRGBA(r, g, bl)
+      }
+    }
+  } else if (dispMode === 'na589') {
+    out32.fill(BG_NA32)
+    for (let y = 0; y < h; y++) {
+      const row = y * w
+      const brow = (y >> 1) * bw
+      for (let x = 0; x < w; x++) {
+        const i = row + x
+        const lv = L[i]
+        const hv = H[i]
+        const bv = b1[brow + (x >> 1)]
+        if ((lv | hv | bv) === 0) continue
+        const hScaled = (hv * 143) >> 8
+        let comb = (lv > hScaled ? lv : hScaled) + ((bv * 92) >> 8)
+        if (comb > 255) comb = 255
+        out32[i] = LUT_NA32[comb]
+      }
+    }
+  } else {
+    out32.fill(BG_CVBS32)
+    for (let y = 0; y < h; y++) {
+      const row = y * w
+      const brow = (y >> 1) * bw
+      const yShift = (y & 1) << 1
+      for (let x = 0; x < w; x++) {
+        const i = row + x
+        const lv = L[i]
+        const hv = H[i]
+        const bv = b1[brow + (x >> 1)]
+        const lPrev = x > 0 ? L[i - 1] : 0
+        const lNext = x < w1 ? L[i + 1] : 0
+        if ((lv | hv | bv | lPrev | lNext) === 0) continue
+        const hScaled = hv >> 1
+        let comb = (lv > hScaled ? lv : hScaled) + ((bv * 80) >> 8)
+        if (comb > 255) comb = 255
+        const edge = (lv - lPrev) * 0.65 + (lv - lNext) * 0.35
+        if (edge <= 36 && edge >= -36 && bv <= 7) {
+          out32[i] = LUT_CVBS32[comb]
+          continue
+        }
+        const li = comb * 3
+        let r = LUT_CVBS[li]
+        let g = LUT_CVBS[li + 1]
+        let bl = LUT_CVBS[li + 2]
+        const absEdge = edge < 0 ? -edge : edge
+        if (absEdge > 36) {
+          const phase = (x + yShift) & 3
+          const amt = (absEdge > 220 ? 1 : absEdge / 220) * 44
+          if (phase === 0 || phase === 1) {
+            r += (amt * 0.42) | 0
+            g -= (amt * 0.36) | 0
+            bl += (amt * 1.15) | 0
+          } else {
+            r -= (amt * 0.3) | 0
+            g += (amt * 0.55) | 0
+            bl += (amt * 0.85) | 0
+          }
+        }
+        if (bv > 7) {
+          bl += (bv * 42) >> 8
+          r += (bv * 14) >> 8
+        }
+        if (r < 0) r = 0
+        else if (r > 255) r = 255
+        if (g < 0) g = 0
+        else if (g > 255) g = 255
+        if (bl < 0) bl = 0
+        else if (bl > 255) bl = 255
+        out32[i] = packRGBA(r, g, bl)
       }
     }
   }

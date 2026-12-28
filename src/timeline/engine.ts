@@ -1,20 +1,17 @@
 import { timelineData, type MilestoneDef, type TrackId } from './data'
+import { createSurfacePresenter } from './presenter'
 import { drawStationSchematic, type StationMeta } from './schematics'
-import { normHeat, PixelSurface, presentSurface, samplePolyline, type DisplayMode } from './surface'
+import { normHeat, PixelSurface, samplePolyline, type DisplayMode } from './surface'
 
 const START_MS = Date.parse(`${timelineData.start}T00:00:00Z`)
 const DAY_MS = 86_400_000
 const TOTAL_DAYS = timelineData.days
 const BOT_H = 19
 const CRUISE_PX_PER_SEC = 120
-const CRUISE_TOUCH_RY_PER_SEC = 54
 const CAM_DAMP_LAMBDA = 14
-const TOUCH_FRICTION = 3.4
-const TOUCH_MAX_VEL = 4200
 const DESKTOP_MEDIA = '(min-width: 821px), (min-width: 560px) and (max-height: 480px)'
 const COARSE_MEDIA = '(pointer: coarse)'
 const TAP_SLOP_PX = 8
-const TOUCH_PAN_SLOP_PX = 6
 const MONTH_NAMES = [
   'JAN',
   'FEB',
@@ -113,6 +110,46 @@ const MAX_DAILY_COMMITS = (() => {
   return peak
 })()
 
+// Precomputed per-track daily heat, 15-day window meter, and thermal ribbon series
+const TRACK_HEAT: Float32Array[] = TRACKS.map(tr => {
+  const arr = timelineData.dailyCommits[tr.id]
+  let maxDay = 1
+  for (let d = 0; d < TOTAL_DAYS; d++) {
+    const v = arr[d] ?? 0
+    if (v > maxDay) maxDay = v
+  }
+  const out = new Float32Array(TOTAL_DAYS)
+  for (let d = 0; d < TOTAL_DAYS; d++) out[d] = normHeat(arr[d] ?? 0, maxDay)
+  return out
+})
+
+const TRACK_WIN_BAR: Float32Array[] = TRACKS.map(tr => {
+  const arr = timelineData.dailyCommits[tr.id]
+  const out = new Float32Array(TOTAL_DAYS)
+  const denom = Math.log1p(140)
+  for (let d = 0; d < TOTAL_DAYS; d++) {
+    let winC = 0
+    const d0 = d > 7 ? d - 7 : 0
+    const d1 = d + 7 < TOTAL_DAYS ? d + 7 : TOTAL_DAYS - 1
+    for (let k = d0; k <= d1; k++) winC += arr[k] ?? 0
+    out[d] = Math.log1p(winC) / denom
+  }
+  return out
+})
+
+const DAY_RIBBON_HEAT = new Float32Array(TOTAL_DAYS)
+const DAY_RIBBON_TOK = new Uint8Array(TOTAL_DAYS)
+{
+  const peakTokM = Math.max(1, timelineData.totals.peakDayTokensB * 1000)
+  for (let d = 0; d < TOTAL_DAYS; d++) {
+    let sum = 0
+    for (const tr of TRACKS) sum += timelineData.dailyCommits[tr.id][d] ?? 0
+    DAY_RIBBON_HEAT[d] = normHeat(sum, MAX_DAILY_COMMITS)
+    const tokM = timelineData.dailyTokM[d] ?? 0
+    DAY_RIBBON_TOK[d] = tokM > 5 ? Math.min(245, Math.round(55 + (tokM / peakTokM) * 190)) : 0
+  }
+}
+
 // Honest activity-weighted calendar waterfall coordinate
 const DAY_LEFT_Y = new Float32Array(TOTAL_DAYS)
 const eventDaySet = new Set(EVENTS.map(e => e.day))
@@ -171,7 +208,7 @@ export const STATIONS: StationMeta[] = [
   {
     idx: EVENTS.length + 1,
     key: 'finale',
-    leftY: DAY_LEFT_Y[TOTAL_DAYS - 1] + 36,
+    leftY: DAY_LEFT_Y[TOTAL_DAYS - 1] + 26,
     rightY: (EVENTS.length + 1) * STATION_PITCH,
     day: TOTAL_DAYS - 1,
     event: null,
@@ -240,11 +277,15 @@ function formatTokensB(tokM: number) {
   return `${(Math.max(0, tokM) / 1000).toFixed(2)}B`
 }
 
+function smoothstep(t: number) {
+  const c = Math.max(0, Math.min(1, t))
+  return c * c * (3 - 2 * c)
+}
+
 export interface TimelineEngineHandle {
   setDisp: (d: DisplayMode) => void
   setPlaying: (on: boolean) => void
   scrollToStation: (idx: number, instant?: boolean, fromCard?: boolean) => void
-  stepStation: (delta: number) => void
   focusTrack: (trackId: TrackId | null) => void
   setHoverIdx: (idx: number) => void
   destroy: () => void
@@ -256,6 +297,8 @@ interface MountOptions {
   canvas: HTMLCanvasElement
   scrollDriver: HTMLElement
   sceneDom: HTMLElement
+  railScrubEl: HTMLElement
+  lvhProbeEl: HTMLElement
   stationEls: HTMLElement[]
   initialDisp: DisplayMode
   initialStop: number | null
@@ -265,24 +308,65 @@ interface MountOptions {
 }
 
 export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
-  const ctx = opts.canvas.getContext('2d', { alpha: false })
-  if (!ctx) {
+  let scheduleTickRef: () => void = () => {}
+  const presenter = createSurfacePresenter(opts.canvas, () => scheduleTickRef())
+  if (!presenter) {
     delete document.documentElement.dataset.js
     delete opts.rootEl.dataset.engine
     return {
       setDisp: () => {},
       setPlaying: () => {},
       scrollToStation: () => {},
-      stepStation: () => {},
       focusTrack: () => {},
       setHoverIdx: () => {},
       destroy: () => {},
     }
   }
+  if (presenter.drawsFx) opts.rootEl.dataset.gl = '1'
+  else delete opts.rootEl.dataset.gl
 
   let surf: PixelSurface | null = null
-  let imgData: ImageData | null = null
-  let canvasRect: DOMRect = opts.canvas.getBoundingClientRect()
+  let pendingLogicalW = 640
+  let pendingLogicalH = 380
+  let cachedRectW = Math.max(1, opts.viewportEl.clientWidth || window.innerWidth)
+  let visVh = Math.max(1, window.visualViewport?.height || window.innerHeight)
+  let smoothVisVh = visVh
+  let maxVh = visVh
+  let anchorVh = visVh
+  let cachedMaxScroll = Math.max(1, opts.scrollDriver.offsetHeight - anchorVh)
+  let lastResizeVw = 0
+  let curActiveH = pendingLogicalH
+  let sceneClipBotPx = -1
+
+  // Bridges iOS Safari's ~100ms window.scrollY IPC freeze during toolbar collapse/expand
+  // using passive screenY touch deltas while dragging and UIScrollView deceleration (exp(-2t)) on flick
+  const scrollPred = {
+    prevRawY: 0,
+    prevRawT: 0,
+    rawPos: 0,
+    rawVel: 0,
+    smoothY: 0,
+    staleFrames: 0,
+    touching: false,
+    touchId: -1,
+    lastScreenY: 0,
+    lastTouchMs: 0,
+    fingerDelta: 0,
+    fingerVel: 0,
+    fingerMoved: false,
+  }
+
+  function syncScrollPred(y: number) {
+    const clamped = Math.max(0, Math.min(cachedMaxScroll, y))
+    scrollPred.prevRawY = clamped
+    scrollPred.prevRawT = performance.now()
+    scrollPred.rawPos = clamped
+    scrollPred.rawVel = 0
+    scrollPred.smoothY = clamped
+    scrollPred.staleFrames = 0
+    scrollPred.fingerDelta = 0
+    scrollPred.fingerVel = 0
+  }
   const desktopQuery =
     typeof window.matchMedia === 'function' ? window.matchMedia(DESKTOP_MEDIA) : null
   const coarseQuery =
@@ -314,20 +398,7 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     hoverIdx: -1,
     booted: false,
     draggingRibbon: false,
-    touchVelY: 0,
-    touch: {
-      mode: 'none' as 'none' | 'pending' | 'pan' | 'ribbon',
-      id: -1,
-      startX: 0,
-      startY: 0,
-      lastY: 0,
-      startedOnControl: false,
-      stoppedMomentum: false,
-      didPanCamera: false,
-      scrollEl: null as HTMLElement | null,
-      tapAction: null as (() => void) | null,
-      samples: [] as Array<{ t: number; y: number }>,
-    },
+    ribbonTouchId: -1,
     pendingTap: null as {
       pointerId: number
       clientX: number
@@ -335,48 +406,54 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
       action: () => void
     } | null,
     lastFrameMs: 0,
+    lastDrawMs: 0,
+    lastActivityMs: 0,
     cruiseRemainder: 0,
     spawnFlash: TRACKS.map(() => 0),
     hitRegions: [] as Array<{ x: number; y: number; w: number; h: number; action: () => void }>,
   }
 
-  let wheelMode: 'none' | 'desktop' | 'touch' = 'none'
+  // Preallocated per-frame scratch buffers and DOM style cache (zero layout thrash on scroll)
+  const trackReveal = new Float32Array(TRACKS.length)
+  const drawOrder = STATIONS.slice()
+  const placedLabels: Array<{ x: number; y: number; w: number; h: number }> = []
+  let rowDayInt = new Int16Array(512)
+  let rowDayFrac = new Float32Array(512)
+  let sceneTopPx = -1
+  let sceneBotPx = -1
+  const domCache = STATIONS.map(() => ({
+    vis: false,
+    y: Number.NaN,
+    op: -1,
+    left: -1,
+    width: -1,
+    maxH: -1,
+  }))
 
-  function syncWheelListener() {
-    const desired = isTouchMode ? 'touch' : 'desktop'
-    if (wheelMode === desired) return
-    if (wheelMode === 'desktop') window.removeEventListener('wheel', onWheel)
-    if (wheelMode === 'touch') opts.viewportEl.removeEventListener('wheel', onWheel)
-    wheelMode = desired
-    if (desired === 'desktop') window.addEventListener('wheel', onWheel, { passive: true })
-    else opts.viewportEl.addEventListener('wheel', onWheel, { passive: false })
+  function markActive() {
+    state.lastActivityMs = performance.now()
+    state.lastDrawMs = 0
   }
 
   function syncTouchDataset() {
     if (isTouchMode) opts.rootEl.dataset.touch = '1'
     else delete opts.rootEl.dataset.touch
     state.pendingTap = null
-    if (!isTouchMode) state.touchVelY = 0
-    if (wheelMode !== 'none') syncWheelListener()
   }
 
   function currentTopH() {
-    return isDesktopLayout ? 30 : 60
+    return isDesktopLayout ? 30 : 58
   }
 
-  function snapIfMobile() {
-    if (!isDesktopLayout) {
-      const snapped = Math.round(state.targetRightY / STATION_PITCH) * STATION_PITCH
-      state.targetRightY = Math.max(0, Math.min(MAX_RIGHT_Y, snapped))
-      if (reducedMotion) state.camRightY = state.targetRightY
-    }
-    scheduleTick()
+  function currentRailGrabX() {
+    return isDesktopLayout ? 24 : 16
   }
 
   function scheduleTick() {
     if (destroyed || document.hidden || rafId !== 0) return
     rafId = requestAnimationFrame(renderFrame)
   }
+  scheduleTickRef = scheduleTick
 
   function cancelTick() {
     if (rafId !== 0) {
@@ -386,40 +463,15 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
   }
 
   function updateTargetFromScroll() {
-    if (isTouchMode) return
-    const maxScroll = Math.max(1, opts.scrollDriver.offsetHeight - window.innerHeight)
-    const frac = Math.max(0, Math.min(1, window.scrollY / maxScroll))
+    const frac = Math.max(0, Math.min(1, window.scrollY / cachedMaxScroll))
     state.targetRightY = frac * MAX_RIGHT_Y
     if (reducedMotion) state.camRightY = state.targetRightY
   }
 
-  function resizeSurface(schedule = true) {
-    canvasRect = opts.canvas.getBoundingClientRect()
-    const vw = Math.max(
-      1,
-      Math.round(canvasRect.width || document.documentElement.clientWidth || window.innerWidth),
-    )
-    const vh = Math.max(
-      1,
-      Math.round(canvasRect.height || document.documentElement.clientHeight || window.innerHeight),
-    )
-    isDesktopLayout = desktopQuery ? desktopQuery.matches : vw > 820 || (vw >= 560 && vh <= 480)
-    const prevTouchMode = isTouchMode
-    isTouchMode =
-      (coarseQuery?.matches ?? false) ||
-      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && !isDesktopLayout)
-    syncTouchDataset()
-    if (prevTouchMode && !isTouchMode) {
-      // Switching from virtual touch camera back to window-scroll mode: sync scrollY to camera
-      const maxScroll = Math.max(1, opts.scrollDriver.offsetHeight - window.innerHeight)
-      window.scrollTo({
-        top: Math.round((state.camRightY / MAX_RIGHT_Y) * maxScroll),
-        behavior: 'instant',
-      })
-    }
-    const baseW = isDesktopLayout ? 640 : vw < 520 ? 340 : 440
-    const minH = isDesktopLayout ? 280 : 360
-    const maxH = isDesktopLayout ? 1200 : 960
+  function computeLogicalSize(vw: number, vh: number) {
+    const baseW = isDesktopLayout ? 640 : Math.min(440, Math.max(360, Math.round(vw)))
+    const minH = isDesktopLayout ? 280 : 420
+    const maxH = isDesktopLayout ? 1200 : 1100
     let logicalW = baseW
     let logicalH = Math.round(logicalW * (vh / vw))
     if (logicalH < minH) {
@@ -429,26 +481,135 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
       logicalH = maxH
       logicalW = Math.max(280, Math.round(logicalH * (vw / vh)))
     }
-    if (!surf || surf.w !== logicalW || surf.h !== logicalH) {
-      opts.canvas.width = logicalW
-      opts.canvas.height = logicalH
-      surf = new PixelSurface(logicalW, logicalH)
-      imgData = ctx!.createImageData(logicalW, logicalH)
+    return { logicalW, logicalH }
+  }
+
+  function readVisibleVh() {
+    const vv = window.visualViewport
+    const raw = vv && vv.scale <= 1.01 ? vv.height : window.innerHeight
+    return Math.max(1, Math.round(raw || window.innerHeight))
+  }
+
+  function syncRailScrubGeometry() {
+    const sw = surf?.w ?? pendingLogicalW
+    const sh = surf?.h ?? pendingLogicalH
+    const scaleX = cachedRectW / sw
+    const scaleY = maxVh / sh
+    const topPx = Math.round(currentTopH() * scaleY)
+    const botPx = Math.round(BOT_H * scaleY)
+    opts.railScrubEl.style.top = `${topPx}px`
+    opts.railScrubEl.style.width = `${Math.max(18, Math.round(currentRailGrabX() * scaleX))}px`
+    if (isTouchMode) {
+      opts.railScrubEl.style.bottom = 'auto'
+      opts.railScrubEl.style.height = `${Math.max(60, maxVh - topPx)}px`
+    } else {
+      opts.railScrubEl.style.bottom = `${botPx}px`
+      opts.railScrubEl.style.height = ''
     }
+  }
+
+  function resizeSurface(schedule = true, observedW?: number, observedH?: number) {
+    const vw = Math.max(
+      1,
+      Math.round(
+        observedW ??
+          (opts.viewportEl.clientWidth ||
+            document.documentElement.clientWidth ||
+            window.innerWidth),
+      ),
+    )
+    const vh = isTouchMode
+      ? readVisibleVh()
+      : Math.max(
+          1,
+          Math.round(
+            observedH ??
+              (opts.viewportEl.clientHeight ||
+                document.documentElement.clientHeight ||
+                window.innerHeight),
+          ),
+        )
+
+    // Fast path on touch: Safari toolbar collapse/expand only changes visible height <= maxVh.
+    // Viewport, canvas, WebGL FBOs, scroll range, and card layout stay completely untouched (0 layout, 0 drops).
+    if (surf && isTouchMode && vw === lastResizeVw && vh <= maxVh) {
+      if (vh !== visVh) {
+        visVh = vh
+        if (schedule) scheduleTick()
+      }
+      return
+    }
+
+    cachedRectW = vw
+    visVh = vh
+    smoothVisVh = vh
+    isDesktopLayout = desktopQuery ? desktopQuery.matches : vw > 820 || (vw >= 560 && vh <= 480)
+    isTouchMode =
+      (coarseQuery?.matches ?? false) ||
+      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && !isDesktopLayout)
+    syncTouchDataset()
+
+    // Lock touch viewport + canvas to physical screen height so Safari toolbar animations NEVER trigger
+    // a viewport relayout or canvas/WebGL reallocation (only orientation/width changes rebuild buffers).
+    if (isTouchMode) {
+      const lvhPx = Math.ceil(opts.lvhProbeEl.getBoundingClientRect().height)
+      const scrW = window.screen?.width || vw
+      const scrH = window.screen?.height || vh
+      const fullScreenH = vw < vh ? Math.max(scrW, scrH) : Math.min(scrW, scrH)
+      anchorVh = Math.max(vh, lvhPx)
+      maxVh = Math.max(anchorVh, fullScreenH)
+      opts.viewportEl.style.height = `${maxVh}px`
+      opts.canvas.style.height = '100%'
+    } else {
+      anchorVh = vh
+      maxVh = vh
+      opts.viewportEl.style.height = ''
+      opts.canvas.style.height = '100%'
+    }
+    cachedMaxScroll = Math.max(1, opts.scrollDriver.offsetHeight - anchorVh)
+
+    const { logicalW, logicalH } = computeLogicalSize(vw, maxVh)
+    lastResizeVw = vw
+    pendingLogicalW = logicalW
+    pendingLogicalH = logicalH
+    sceneTopPx = -1
+    sceneBotPx = -1
+    sceneClipBotPx = -1
+
+    syncRailScrubGeometry()
     updateTargetFromScroll()
+    syncScrollPred(window.scrollY)
+    markActive()
     if (schedule) scheduleTick()
   }
 
   function onResize() {
+    if (surf && isTouchMode) {
+      const vw = Math.max(1, Math.round(document.documentElement.clientWidth || window.innerWidth))
+      const vh = readVisibleVh()
+      if (vw === lastResizeVw && vh <= maxVh) {
+        if (vh !== visVh) {
+          visVh = vh
+          scheduleTick()
+        }
+        return
+      }
+    }
     resizeSurface(true)
+  }
+
+  function onVisualViewportResize() {
+    if (!surf || !isTouchMode) return
+    const vh = readVisibleVh()
+    if (vh <= maxVh && vh !== visVh) {
+      visVh = vh
+      scheduleTick()
+    }
   }
 
   function setPlaying(on: boolean) {
     state.playing = on
-    if (on) {
-      state.navTargetIdx = null
-      state.touchVelY = 0
-    }
+    if (on) state.navTargetIdx = null
     if (!on) state.cruiseRemainder = 0
     opts.onPlayingChange(on)
     if (on) {
@@ -458,22 +619,22 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
   }
 
   function scrollToRightY(ry: number, instant = false) {
+    markActive()
     const clampedRy = Math.max(0, Math.min(MAX_RIGHT_Y, ry))
     const useInstant = instant || reducedMotion
-    if (isTouchMode) {
-      state.touchVelY = 0
-      state.targetRightY = clampedRy
-      if (useInstant) state.camRightY = clampedRy
-      scheduleTick()
-      return
-    }
-    const maxScroll = Math.max(1, opts.scrollDriver.offsetHeight - window.innerHeight)
     const frac = Math.max(0, Math.min(1, clampedRy / MAX_RIGHT_Y))
+    const targetTop = Math.round(frac * cachedMaxScroll)
     window.scrollTo({
-      top: Math.round(frac * maxScroll),
+      top: targetTop,
       behavior: useInstant ? 'instant' : 'smooth',
     })
+    scrollPred.touching = false
+    scrollPred.touchId = -1
+    scrollPred.fingerDelta = 0
+    scrollPred.fingerVel = 0
+    scrollPred.rawVel = 0
     if (useInstant) {
+      syncScrollPred(targetTop)
       state.targetRightY = clampedRy
       state.camRightY = clampedRy
     }
@@ -481,7 +642,7 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
   }
 
   function scrollToStation(idx: number, instant = false, fromCard = false) {
-    if (fromCard && !isDesktopLayout) return
+    if (fromCard && !isDesktopLayout && idx === state.activeIdx) return
     const clamped = Math.max(0, Math.min(STATIONS.length - 1, idx))
     setPlaying(false)
     state.navTargetIdx = instant || reducedMotion ? null : clamped
@@ -489,17 +650,12 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     scrollToRightY(STATIONS[clamped].rightY, instant)
   }
 
-  function stepStation(delta: number) {
-    scrollToStation((state.navTargetIdx ?? state.activeIdx) + delta)
-  }
-
   function clientToCanvas(clientX: number, clientY: number) {
-    const r = canvasRect.width > 0 ? canvasRect : opts.canvas.getBoundingClientRect()
-    const sw = surf?.w ?? 640
-    const sh = surf?.h ?? 380
+    const sw = surf?.w ?? pendingLogicalW
+    const sh = surf?.h ?? pendingLogicalH
     return {
-      x: ((clientX - r.left) / Math.max(1, r.width)) * sw,
-      y: ((clientY - r.top) / Math.max(1, r.height)) * sh,
+      x: (clientX / Math.max(1, cachedRectW)) * sw,
+      y: (clientY / Math.max(1, maxVh)) * sh,
     }
   }
 
@@ -520,10 +676,9 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
   function scrubRibbon(p: { x: number; y: number }) {
     if (!surf) return
     state.navTargetIdx = null
-    state.touchVelY = 0
     const topH = currentTopH()
     const mapY0 = topH + 5
-    const mapH = Math.max(20, surf.h - topH - BOT_H - 10)
+    const mapH = Math.max(20, curActiveH - topH - BOT_H - 10)
     const t = Math.max(0, Math.min(1, (p.y - mapY0) / mapH))
     const targetDay = t * (TOTAL_DAYS - 1)
     let bestRy = t * MAX_RIGHT_Y
@@ -539,32 +694,29 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     scrollToRightY(bestRy, true)
   }
 
+  function onRailPointerDown(ev: PointerEvent) {
+    if (!surf || !ev.isPrimary || ev.pointerType === 'touch' || ev.button !== 0) return
+    setPlaying(false)
+    state.draggingRibbon = true
+    opts.railScrubEl.setPointerCapture(ev.pointerId)
+    scrubRibbon(canvasCoords(ev))
+  }
+
+  function onRailPointerMove(ev: PointerEvent) {
+    if (ev.pointerType !== 'touch' && state.draggingRibbon && surf) {
+      scrubRibbon(canvasCoords(ev))
+    }
+  }
+
+  function onRailPointerUp(ev: PointerEvent) {
+    if (ev.pointerType !== 'touch') state.draggingRibbon = false
+  }
+
   function onPointerDown(ev: PointerEvent) {
     if (!surf || !ev.isPrimary) return
-    if (isTouchMode && ev.pointerType === 'touch') return
     if (ev.pointerType !== 'touch' && ev.button !== 0) return
     state.pendingTap = null
     const p = canvasCoords(ev)
-    const topH = currentTopH()
-    if (p.x <= 24 && p.y >= topH && p.y <= surf.h - BOT_H) {
-      if (ev.pointerType !== 'touch') {
-        setPlaying(false)
-        state.draggingRibbon = true
-        opts.canvas.setPointerCapture(ev.pointerId)
-        scrubRibbon(p)
-      } else {
-        state.pendingTap = {
-          pointerId: ev.pointerId,
-          clientX: ev.clientX,
-          clientY: ev.clientY,
-          action: () => {
-            setPlaying(false)
-            scrubRibbon(p)
-          },
-        }
-      }
-      return
-    }
     const action = findHitAction(p)
     if (action) {
       state.pendingTap = {
@@ -577,11 +729,6 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
   }
 
   function onPointerMove(ev: PointerEvent) {
-    if (isTouchMode && ev.pointerType === 'touch') return
-    if (state.draggingRibbon && surf) {
-      scrubRibbon(canvasCoords(ev))
-      return
-    }
     if (state.pendingTap && ev.pointerId === state.pendingTap.pointerId) {
       if (
         Math.hypot(ev.clientX - state.pendingTap.clientX, ev.clientY - state.pendingTap.clientY) >=
@@ -593,8 +740,6 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
   }
 
   function onPointerUp(ev: PointerEvent) {
-    if (isTouchMode && ev.pointerType === 'touch') return
-    state.draggingRibbon = false
     const tap = state.pendingTap
     state.pendingTap = null
     if (
@@ -603,6 +748,7 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
       Math.hypot(ev.clientX - tap.clientX, ev.clientY - tap.clientY) < TAP_SLOP_PX
     ) {
       tap.action()
+      markActive()
       scheduleTick()
     }
   }
@@ -612,99 +758,6 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     state.pendingTap = null
   }
 
-  function findInnerScrollable(target: EventTarget | null): HTMLElement | null {
-    let el = target instanceof HTMLElement ? target : null
-    while (el && el !== opts.viewportEl) {
-      if (el.scrollHeight > el.clientHeight + 2) {
-        const ov = getComputedStyle(el).overflowY
-        if (ov === 'auto' || ov === 'scroll') return el
-      }
-      el = el.parentElement
-    }
-    return null
-  }
-
-  function touchPanGain() {
-    if (!isDesktopLayout) return 1.25
-    const rectH = canvasRect.height > 0 ? canvasRect.height : window.innerHeight
-    const scaleY = rectH / Math.max(1, surf?.h ?? 380)
-    return 1 / Math.max(0.5, scaleY)
-  }
-
-  function resetTouchGesture() {
-    const prevMode = state.touch.mode
-    const didPanCamera = state.touch.didPanCamera
-    const wasRibbon = state.draggingRibbon
-    state.touch.mode = 'none'
-    state.touch.id = -1
-    state.touch.startedOnControl = false
-    state.touch.stoppedMomentum = false
-    state.touch.didPanCamera = false
-    state.touch.tapAction = null
-    state.touch.scrollEl = null
-    state.touch.samples = []
-    state.draggingRibbon = false
-    if (prevMode === 'pan' && didPanCamera) {
-      snapIfMobile()
-    } else if (wasRibbon) {
-      scheduleTick()
-    }
-  }
-
-  function onTouchStart(ev: TouchEvent) {
-    if (!surf || !isTouchMode) return
-    if (ev.touches.length !== 1) {
-      resetTouchGesture()
-      return
-    }
-    const targetEl = ev.target instanceof HTMLElement ? ev.target : null
-    if (targetEl?.closest('[data-hud="true"]')) return
-
-    const t = ev.touches[0]
-    const p = clientToCanvas(t.clientX, t.clientY)
-    const topH = currentTopH()
-    const startedOnControl = Boolean(targetEl?.closest('a, button, summary, [role="button"]'))
-    const wasMoving = !startedOnControl && Math.abs(state.touchVelY) > 45
-
-    if (!startedOnControl) {
-      state.touchVelY = 0
-      state.navTargetIdx = null
-      if (state.playing) setPlaying(false)
-    }
-
-    // Left thermal ribbon: dedicated direct touch scrubber
-    if (!startedOnControl && p.x <= 24 && p.y >= topH && p.y <= surf.h - BOT_H) {
-      state.touch.mode = 'ribbon'
-      state.touch.id = t.identifier
-      state.touch.startX = t.clientX
-      state.touch.startY = t.clientY
-      state.touch.lastY = t.clientY
-      state.touch.startedOnControl = false
-      state.touch.stoppedMomentum = false
-      state.touch.didPanCamera = false
-      state.touch.tapAction = null
-      state.touch.scrollEl = null
-      state.draggingRibbon = true
-      if (ev.cancelable) ev.preventDefault()
-      scrubRibbon(p)
-      return
-    }
-
-    const now = performance.now()
-    state.touch.mode = 'pending'
-    state.touch.id = t.identifier
-    state.touch.startX = t.clientX
-    state.touch.startY = t.clientY
-    state.touch.lastY = t.clientY
-    state.touch.startedOnControl = startedOnControl
-    state.touch.stoppedMomentum = wasMoving
-    state.touch.didPanCamera = false
-    state.touch.scrollEl = findInnerScrollable(ev.target)
-    state.touch.tapAction =
-      !wasMoving && !startedOnControl && targetEl === opts.canvas ? findHitAction(p) : null
-    state.touch.samples = [{ t: now, y: t.clientY }]
-  }
-
   function findActiveTouch(list: TouchList, id: number): Touch | null {
     for (let i = 0; i < list.length; i++) {
       if (list[i].identifier === id) return list[i]
@@ -712,161 +765,106 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     return null
   }
 
-  function onTouchMove(ev: TouchEvent) {
-    if (!isTouchMode) {
-      state.navTargetIdx = null
-      if (state.playing) setPlaying(false)
+  function onRailTouchStart(ev: TouchEvent) {
+    if (!surf) return
+    if (ev.touches.length !== 1) {
+      if (state.ribbonTouchId !== -1) {
+        state.ribbonTouchId = -1
+        state.draggingRibbon = false
+        scheduleTick()
+      }
       return
     }
-    if (state.touch.mode === 'none') return
-    const t = findActiveTouch(ev.touches, state.touch.id)
+    const t = ev.touches[0]
+    state.ribbonTouchId = t.identifier
+    state.draggingRibbon = true
+    state.pendingTap = null
+    setPlaying(false)
+    if (ev.cancelable) ev.preventDefault()
+    scrubRibbon(clientToCanvas(t.clientX, t.clientY))
+  }
+
+  function onRailTouchMove(ev: TouchEvent) {
+    if (state.ribbonTouchId === -1) return
+    const t = findActiveTouch(ev.touches, state.ribbonTouchId)
     if (!t) return
-
-    if (state.touch.mode === 'ribbon') {
-      if (ev.cancelable) ev.preventDefault()
-      scrubRibbon(clientToCanvas(t.clientX, t.clientY))
-      return
-    }
-
-    const dx = t.clientX - state.touch.startX
-    const dyFromStart = state.touch.startY - t.clientY
-
-    if (state.touch.mode === 'pending') {
-      const slop = state.touch.startedOnControl ? 10 : TOUCH_PAN_SLOP_PX
-      if (Math.hypot(dx, dyFromStart) < slop) return
-
-      state.touch.mode = 'pan'
-      state.touch.tapAction = null
-      state.touch.stoppedMomentum = false
-      state.touchVelY = 0
-      state.navTargetIdx = null
-      if (state.playing) setPlaying(false)
-      state.touch.lastY = t.clientY
-      state.touch.samples = []
-    }
-
-    if (state.touch.mode === 'pan') {
-      if (ev.cancelable) ev.preventDefault()
-      const stepY = state.touch.lastY - t.clientY
-      state.touch.lastY = t.clientY
-
-      // Drive overflowing card text directly first, then carry any remainder into camera pan
-      let remY = stepY
-      const sc = state.touch.scrollEl
-      if (sc && sc.scrollHeight > sc.clientHeight + 2 && remY !== 0) {
-        const prevTop = sc.scrollTop
-        sc.scrollTop = prevTop + remY
-        remY -= sc.scrollTop - prevTop
-      }
-
-      if (Math.abs(remY) > 0.01) {
-        const now = performance.now()
-        if (!state.touch.didPanCamera) {
-          state.touch.samples = [{ t: now - 16, y: t.clientY + remY }]
-        }
-        state.touch.didPanCamera = true
-        const next = Math.max(0, Math.min(MAX_RIGHT_Y, state.targetRightY + remY * touchPanGain()))
-        state.targetRightY = next
-        state.camRightY = next
-        state.touch.samples.push({ t: now, y: t.clientY })
-        while (state.touch.samples.length > 6 || now - state.touch.samples[0].t > 100) {
-          if (state.touch.samples.length <= 2) break
-          state.touch.samples.shift()
-        }
-        scheduleTick()
-      }
-    }
+    if (ev.cancelable) ev.preventDefault()
+    scrubRibbon(clientToCanvas(t.clientX, t.clientY))
   }
 
-  function onTouchEnd(ev: TouchEvent) {
-    if (!isTouchMode || state.touch.mode === 'none') return
-    const ended = findActiveTouch(ev.changedTouches, state.touch.id)
-    if (!ended) return
-
-    const mode = state.touch.mode
-    const tapAction = state.touch.tapAction
-    const stoppedMomentum = state.touch.stoppedMomentum
-    const didPanCamera = state.touch.didPanCamera
-    const samples = state.touch.samples
-    state.touch.mode = 'none'
-    state.touch.id = -1
-    state.touch.startedOnControl = false
-    state.touch.stoppedMomentum = false
-    state.touch.didPanCamera = false
-    state.touch.tapAction = null
-    state.touch.scrollEl = null
-    state.touch.samples = []
+  function onRailTouchEnd(ev: TouchEvent) {
+    if (state.ribbonTouchId === -1) return
+    if (!findActiveTouch(ev.changedTouches, state.ribbonTouchId)) return
+    state.ribbonTouchId = -1
     state.draggingRibbon = false
+    if (ev.cancelable) ev.preventDefault()
+    scheduleTick()
+  }
 
-    if (mode === 'ribbon') {
-      if (ev.cancelable) ev.preventDefault()
+  function onRailTouchCancel() {
+    if (state.ribbonTouchId !== -1) {
+      state.ribbonTouchId = -1
+      state.draggingRibbon = false
       scheduleTick()
-      return
-    }
-
-    if (mode === 'pan') {
-      if (ev.cancelable) ev.preventDefault()
-      if (!didPanCamera) return
-      const now = performance.now()
-      let vel = 0
-      if (!reducedMotion && samples.length >= 2) {
-        const newest = samples[samples.length - 1]
-        if (now - newest.t < 85) {
-          const oldest = samples[0]
-          const dtSec = (newest.t - oldest.t) / 1000
-          if (dtSec > 0.008) {
-            const rawVel = ((oldest.y - newest.y) / dtSec) * touchPanGain()
-            vel = Math.max(-TOUCH_MAX_VEL, Math.min(TOUCH_MAX_VEL, rawVel))
-          }
-        }
-      }
-      if (Math.abs(vel) > 80) {
-        state.touchVelY = vel
-        scheduleTick()
-      } else {
-        state.touchVelY = 0
-        snapIfMobile()
-      }
-      return
-    }
-
-    if (mode === 'pending') {
-      if (stoppedMomentum) {
-        if (ev.cancelable) ev.preventDefault()
-        snapIfMobile()
-      } else if (tapAction) {
-        if (ev.cancelable) ev.preventDefault()
-        tapAction()
-        scheduleTick()
-      }
     }
   }
 
-  function onTouchCancel() {
-    resetTouchGesture()
+  function onPassiveTouchStart(ev: TouchEvent) {
+    if (!isTouchMode || state.ribbonTouchId !== -1 || ev.touches.length !== 1) return
+    const targetEl = ev.target instanceof HTMLElement ? ev.target : null
+    if (targetEl?.closest('[data-hud="true"]')) return
+    const t = ev.touches[0]
+    scrollPred.touching = true
+    scrollPred.touchId = t.identifier
+    scrollPred.lastScreenY = t.screenY
+    scrollPred.lastTouchMs = performance.now()
+    scrollPred.fingerDelta = 0
+    scrollPred.fingerVel = 0
+    scrollPred.fingerMoved = false
+    scrollPred.rawVel = 0
   }
 
-  function onWheel(ev: WheelEvent) {
+  function onPassiveTouchMove(ev: TouchEvent) {
+    if (state.ribbonTouchId !== -1) return
     state.navTargetIdx = null
-    state.touchVelY = 0
     if (state.playing) setPlaying(false)
-    if (isTouchMode) {
-      if (ev.cancelable) ev.preventDefault()
-      const dyPx =
-        ev.deltaMode === 1
-          ? ev.deltaY * 16
-          : ev.deltaMode === 2
-            ? ev.deltaY * window.innerHeight
-            : ev.deltaY
-      const next = Math.max(0, Math.min(MAX_RIGHT_Y, state.targetRightY + dyPx * 0.65))
-      state.targetRightY = next
-      if (reducedMotion) state.camRightY = next
-      scheduleTick()
+    if (!isTouchMode || !scrollPred.touching) return
+    const t = findActiveTouch(ev.touches, scrollPred.touchId)
+    if (!t) return
+    const dy = scrollPred.lastScreenY - t.screenY
+    scrollPred.lastScreenY = t.screenY
+    if (dy !== 0) {
+      const now = performance.now()
+      scrollPred.fingerDelta += dy
+      scrollPred.fingerMoved = true
+      const dtT = Math.max(0.004, Math.min(0.05, (now - scrollPred.lastTouchMs) / 1000))
+      const instVel = Math.max(-4500, Math.min(4500, dy / dtT))
+      scrollPred.fingerVel = scrollPred.fingerVel * 0.4 + instVel * 0.6
+      scrollPred.lastTouchMs = now
     }
+  }
+
+  function onPassiveTouchEnd(ev: TouchEvent) {
+    if (!scrollPred.touching) return
+    if (ev.touches.length > 0 && findActiveTouch(ev.touches, scrollPred.touchId)) return
+    scrollPred.touching = false
+    scrollPred.touchId = -1
+    if (scrollPred.fingerMoved && performance.now() - scrollPred.lastTouchMs <= 70) {
+      scrollPred.rawVel = scrollPred.fingerVel
+    } else {
+      scrollPred.rawVel = 0
+      scrollPred.fingerVel = 0
+    }
+  }
+
+  function onWheel() {
+    state.navTargetIdx = null
+    if (state.playing) setPlaying(false)
   }
 
   function onScroll() {
     updateTargetFromScroll()
+    markActive()
     scheduleTick()
   }
 
@@ -936,7 +934,12 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
   function renderFrame(nowMs: number) {
     rafId = 0
     if (destroyed || document.hidden) return
-    if (!surf || !imgData) resizeSurface()
+    state.lastDrawMs = nowMs
+    const needsSwap = !surf || surf.w !== pendingLogicalW || surf.h !== pendingLogicalH
+    if (needsSwap) {
+      surf = new PixelSurface(pendingLogicalW, pendingLogicalH)
+      presenter!.resize(pendingLogicalW, pendingLogicalH)
+    }
     const s = surf!
     const w = s.w
     const h = s.h
@@ -948,48 +951,99 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     const tSec = reducedMotion ? 0 : nowMs * 0.001
 
     if (state.playing) {
-      if (isTouchMode) {
-        if (state.targetRightY >= MAX_RIGHT_Y - 1) {
-          setPlaying(false)
-        } else {
-          state.targetRightY = Math.min(
-            MAX_RIGHT_Y,
-            state.targetRightY + CRUISE_TOUCH_RY_PER_SEC * dt,
-          )
-          state.camRightY = state.targetRightY
-        }
+      if (window.scrollY >= cachedMaxScroll - 2) {
+        setPlaying(false)
       } else {
-        const maxScroll = Math.max(1, opts.scrollDriver.offsetHeight - window.innerHeight)
-        if (window.scrollY >= maxScroll - 2) {
-          setPlaying(false)
+        const pxPerSec = Math.max(76, cachedMaxScroll * (CRUISE_PX_PER_SEC / 17600))
+        state.cruiseRemainder += pxPerSec * dt
+        const step = Math.trunc(state.cruiseRemainder)
+        if (step > 0) {
+          state.cruiseRemainder -= step
+          window.scrollBy({ top: step, behavior: 'instant' })
+        }
+      }
+    }
+
+    // Read fresh native scrollY and visible viewport height at vblank before any DOM writes
+    if (isTouchMode) {
+      const liveVh = readVisibleVh()
+      if (liveVh <= maxVh && liveVh !== visVh) {
+        visVh = liveVh
+      }
+      if (reducedMotion) {
+        smoothVisVh = visVh
+      } else {
+        smoothVisVh += (visVh - smoothVisVh) * (1 - Math.exp(-18 * dt))
+        if (Math.abs(visVh - smoothVisVh) < 0.5) smoothVisVh = visVh
+      }
+    } else {
+      smoothVisVh = visVh
+    }
+
+    if (!state.draggingRibbon) {
+      const curRawY = Math.max(0, Math.min(cachedMaxScroll, window.scrollY))
+      if (isTouchMode && !reducedMotion && !state.playing) {
+        if (scrollPred.touching) {
+          if (curRawY !== scrollPred.prevRawY) {
+            scrollPred.prevRawY = curRawY
+            scrollPred.prevRawT = nowMs
+            scrollPred.staleFrames = 0
+            scrollPred.rawPos = curRawY
+            scrollPred.fingerDelta = 0
+          } else {
+            scrollPred.staleFrames++
+            if (scrollPred.fingerDelta !== 0) {
+              scrollPred.rawPos = Math.max(
+                0,
+                Math.min(cachedMaxScroll, scrollPred.rawPos + scrollPred.fingerDelta),
+              )
+              scrollPred.fingerDelta = 0
+            }
+          }
+          scrollPred.smoothY += (scrollPred.rawPos - scrollPred.smoothY) * (1 - Math.exp(-28 * dt))
+          if (Math.abs(scrollPred.rawPos - scrollPred.smoothY) < 0.35) {
+            scrollPred.smoothY = scrollPred.rawPos
+          }
         } else {
-          state.cruiseRemainder += CRUISE_PX_PER_SEC * dt
-          const step = Math.trunc(state.cruiseRemainder)
-          if (step > 0) {
-            state.cruiseRemainder -= step
-            window.scrollBy({ top: step, behavior: 'instant' })
-            updateTargetFromScroll()
+          if (curRawY !== scrollPred.prevRawY) {
+            const obsDt = Math.max(0.012, Math.min(0.25, (nowMs - scrollPred.prevRawT) / 1000))
+            const obsDy = curRawY - scrollPred.prevRawY
+            const estVel =
+              (obsDy / obsDt) * (scrollPred.staleFrames > 0 ? Math.exp(-0.9 * obsDt) : 1)
+            scrollPred.rawVel =
+              scrollPred.staleFrames > 0 ? estVel : scrollPred.rawVel * 0.25 + estVel * 0.75
+            scrollPred.rawPos = curRawY
+            scrollPred.prevRawY = curRawY
+            scrollPred.prevRawT = nowMs
+            scrollPred.staleFrames = 0
+          } else {
+            scrollPred.staleFrames++
+            if (nowMs - scrollPred.prevRawT <= 150 && Math.abs(scrollPred.rawVel) > 25) {
+              scrollPred.rawVel *= Math.exp(-2.0 * dt)
+              scrollPred.rawPos = Math.max(
+                0,
+                Math.min(cachedMaxScroll, scrollPred.rawPos + scrollPred.rawVel * dt),
+              )
+            } else {
+              scrollPred.rawVel = 0
+              scrollPred.rawPos = curRawY
+            }
+          }
+          scrollPred.smoothY += (scrollPred.rawPos - scrollPred.smoothY) * (1 - Math.exp(-16 * dt))
+          if (Math.abs(scrollPred.rawPos - scrollPred.smoothY) < 0.35) {
+            scrollPred.smoothY = scrollPred.rawPos
           }
         }
-      }
-    }
-
-    if (isTouchMode && Math.abs(state.touchVelY) > 1 && state.touch.mode !== 'pan') {
-      const next = state.targetRightY + state.touchVelY * dt
-      if (next <= 0 || next >= MAX_RIGHT_Y) {
-        state.targetRightY = Math.max(0, Math.min(MAX_RIGHT_Y, next))
-        state.touchVelY = 0
+        state.targetRightY = (scrollPred.smoothY / cachedMaxScroll) * MAX_RIGHT_Y
       } else {
-        state.targetRightY = next
-        state.touchVelY *= Math.exp(-TOUCH_FRICTION * dt)
-        if (Math.abs(state.touchVelY) < 45) {
-          state.touchVelY = 0
-          snapIfMobile()
-        }
+        if (state.playing) syncScrollPred(curRawY)
+        const frac = curRawY / cachedMaxScroll
+        state.targetRightY = frac * MAX_RIGHT_Y
       }
     }
 
-    if (reducedMotion || state.touch.mode === 'pan' || state.touch.mode === 'ribbon') {
+    // Direct coupling on touch (already C1-smoothed in scrollPred); exponential damp on desktop wheel
+    if (reducedMotion || state.draggingRibbon || isTouchMode) {
       state.camRightY = state.targetRightY
     } else {
       const alpha = 1 - Math.exp(-CAM_DAMP_LAMBDA * dt)
@@ -1008,38 +1062,68 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
 
     const camLeftY = sampleCamLeft(state.camRightY)
     const isWide = isDesktopLayout
+    const isSplitMob = !isWide
     const topH = currentTopH()
+    const scaleX = cachedRectW / w
+    const scaleY = maxVh / h
+    const curVisVh = Math.round(smoothVisVh)
+    const activeH = Math.min(h, Math.max(topH + BOT_H + 80, Math.round(curVisVh / scaleY)))
+    curActiveH = activeH
     const viewY0 = topH
-    const viewY1 = h - BOT_H
+    const viewY1 = activeH - BOT_H
     const viewH = viewY1 - viewY0
+    const anchorH = Math.min(h, Math.max(topH + BOT_H + 80, Math.round(anchorVh / scaleY)))
+    const anchorViewH = anchorH - topH - BOT_H
+    const anchorViewY1 = viewY0 + anchorViewH
 
-    const schH = 88
-    const portOffset = 24
-    const mobCardH = Math.min(220, Math.max(176, Math.round(viewH * 0.36)))
-    const mobSchW = Math.min(306, w - 28)
-    const mobSchX = Math.max(22, Math.round((w - mobSchW + 18) / 2))
-    const mobSchY = Math.max(viewY0 + 92, viewY1 - mobCardH - schH - 6)
-    const wfY1 = isWide ? viewY1 : mobSchY - 12
+    const uStation = Math.max(0, Math.min(STATIONS.length - 1, state.camRightY / STATION_PITCH))
+    const lastIdx = STATIONS.length - 1
 
-    const rightSchAnchor = (viewY0 + Math.round(viewH * 0.24)) | 0
-    const leftAnchor = isWide
-      ? (viewY0 + Math.round(viewH * 0.43)) | 0
-      : (viewY0 + Math.round((wfY1 - viewY0) * 0.5)) | 0
+    const schH = isWide ? 88 : 84
+    const portOffset = isWide ? 24 : 22
+    const layoutPitch = isWide ? STATION_PITCH : 296
 
-    const mapX = isWide ? 6 : 4
-    const mapW = isWide ? 12 : 10
-    const rulerX = isWide ? 22 : 18
-    const lanesX0 = 44
+    const rightMid = isWide
+      ? viewY0 + Math.round(anchorViewH * (anchorViewH < 280 ? 0.14 : 0.23))
+      : viewY0 + Math.round(anchorViewH * 0.21)
+    const rightStart = isWide ? viewY0 + (anchorViewH < 280 ? 10 : 14) : viewY0 + 12
+    const rightEnd = isWide
+      ? Math.max(rightMid, anchorViewY1 - 216)
+      : Math.max(rightMid, Math.min(anchorViewY1 - 294, viewY0 + Math.round(anchorViewH * 0.66)))
+    const introSpan = 1.8
+    const outroSpan = isWide ? 1.8 : 2.5
+    const introK = smoothstep(uStation / introSpan)
+    const outroK = smoothstep((uStation - (lastIdx - outroSpan)) / outroSpan)
+    const rightSchAnchor = Math.round(
+      rightStart + introK * (rightMid - rightStart) + outroK * (rightEnd - rightMid),
+    )
+
+    const c0 = CAM_LEFT_STOPS[0]
+    const cN = CAM_LEFT_STOPS[lastIdx]
+    const leftProg = Math.max(0, Math.min(1, (camLeftY - c0) / Math.max(1, cN - c0)))
+    const leftAnchorStart = isWide
+      ? viewY0 + Math.round(anchorViewH * 0.22)
+      : viewY0 + Math.round(anchorViewH * 0.16)
+    const leftAnchorEnd = isWide
+      ? viewY0 + Math.round(anchorViewH * (anchorViewH < 280 ? 0.56 : 0.6))
+      : viewY0 + Math.round(anchorViewH * 0.72)
+    const leftAnchor = Math.round(leftAnchorStart + leftProg * (leftAnchorEnd - leftAnchorStart))
+
+    const mapX = isWide ? 6 : 3
+    const mapW = isWide ? 12 : 6
+    const rulerX = isWide ? 22 : 12
+    const lanesX0 = isWide ? 42 : 30
     const extraW = isWide ? Math.max(0, w - 640) : 0
-    const lanesX1 = isWide ? 284 + Math.round(extraW * 0.42) : w - 6
-    const railX = isWide ? lanesX1 + 4 : lanesX1
-    const stationX = lanesX1 + 48
-    const stationW = w - stationX - 10
+    const lanesX1 = isWide ? 284 + Math.round(extraW * 0.42) : Math.round(w * 0.266)
+    const railX = lanesX1 + 3
+    const stationX = isWide ? lanesX1 + 48 : railX + 19
+    const stationW = isWide ? w - stationX - 10 : w - stationX - 4
     const laneW = (lanesX1 - lanesX0) / TRACKS.length
     const laneCenter = (ti: number) => (lanesX0 + (ti + 0.5) * laneW) | 0
 
+    const camRightScaled = (state.camRightY / STATION_PITCH) * layoutPitch
     const leftToY = (ly: number) => leftAnchor + (ly - camLeftY)
-    const rightToSchY = (ry: number) => rightSchAnchor + (ry - state.camRightY)
+    const rightToSchY = (stIdx: number) => rightSchAnchor + (stIdx * layoutPitch - camRightScaled)
 
     let bestSt = STATIONS[0]
     let bestDist = Infinity
@@ -1052,7 +1136,6 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     }
     state.activeIdx = bestSt.idx
 
-    const uStation = Math.max(0, Math.min(STATIONS.length - 1, state.camRightY / STATION_PITCH))
     const ui0 = Math.min(STATIONS.length - 2, Math.floor(uStation))
     const uFrac = uStation - ui0
     const smoothDay = STATIONS[ui0].day + uFrac * (STATIONS[ui0 + 1].day - STATIONS[ui0].day)
@@ -1061,11 +1144,10 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     const liveOutM = interpSeries(timelineData.cumOutM, smoothDay)
     const liveModel = timelineData.dailyModel[curDayInt] ?? timelineData.dailyModel[0] ?? 'AI'
 
-    const trackReveal = new Float32Array(TRACKS.length)
     let activeChannels = 0
     for (let ti = 0; ti < TRACKS.length; ti++) {
       const birthY = leftToY(dayToLeftY(TRACKS[ti].birthDay))
-      const rev = ti === 0 ? 1 : Math.max(0, Math.min(1, (wfY1 + 10 - birthY) / 88))
+      const rev = ti === 0 ? 1 : Math.max(0, Math.min(1, (viewY1 + 10 - birthY) / 88))
       trackReveal[ti] = rev
       if (rev > 0.35) {
         activeChannels++
@@ -1080,16 +1162,24 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     state.booted = true
 
     s.clear()
-    state.hitRegions = []
+    state.hitRegions.length = 0
+    placedLabels.length = 0
 
-    function pushSceneHit(x: number, y: number, bw: number, bh: number, action: () => void) {
-      const cy0 = Math.max(viewY0, y)
-      const cy1 = Math.min(wfY1, y + bh)
+    function pushSceneHit(
+      x: number,
+      y: number,
+      bw: number,
+      bh: number,
+      action: () => void,
+      clipY0 = viewY0,
+      clipY1 = viewY1,
+    ) {
+      const cy0 = Math.max(clipY0, y)
+      const cy1 = Math.min(clipY1, y + bh)
       if (cy1 <= cy0) return
       state.hitRegions.push({ x, y: cy0, w: bw, h: cy1 - cy0, action })
     }
 
-    const placedLabels: Array<{ x: number; y: number; w: number; h: number }> = []
     function boxFree(x: number, y: number, bw: number, bh: number) {
       for (const b of placedLabels) {
         if (x < b.x + b.w + 3 && x + bw + 3 > b.x && y < b.y + b.h + 2 && y + bh + 2 > b.y)
@@ -1098,48 +1188,80 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
       return true
     }
 
-    // A. CLIPPED SCROLLING SCENE (on mobile, waterfall occupies viewY0..wfY1 above the docked console)
-    s.setClip(viewY0, wfY1)
+    // A. CLIPPED SCROLLING SCENE
+    s.setClip(viewY0, viewY1)
 
     // 1. Date ruler, months & AI Model-Era handoff hairlines
     for (let d = 0; d < TOTAL_DAYS; d += 7) {
       const y = leftToY(dayToLeftY(d)) | 0
-      if (y <= viewY0 + 2 || y >= wfY1 - 2) continue
-      s.hline(rulerX + 16, rulerX + 20, y, 48)
+      if (y <= viewY0 + 2 || y >= viewY1 - 2) continue
+      s.hline(lanesX0 - 6, lanesX0 - 2, y, 48)
     }
     for (const m of MONTHS) {
       const y = leftToY(dayToLeftY(m.day)) | 0
-      if (y <= viewY0 + 5 || y >= wfY1 - 5) continue
-      s.hline(rulerX + 20, railX, y, 22, 3)
+      if (y <= viewY0 + 5 || y >= viewY1 - 5) continue
+      s.hline(lanesX0 - 2, railX, y, 22, 3)
       s.text(rulerX, y - 3, m.label, 108)
     }
 
     const actNodeYPre = leftToY(bestSt.leftY) | 0
-    for (const era of MODEL_ERAS) {
-      const y = leftToY(dayToLeftY(era.day)) | 0
-      if (y <= viewY0 + 10 || y >= wfY1 - 8) continue
-      s.hline(rulerX + 20, railX - 2, y, 32, 4)
-      if (Math.abs(y - actNodeYPre) < 12) continue
-      const tag = `AI:${era.tag}`
-      const tw = s.textWidth(tag)
-      const tx = railX - tw - 4
-      if (tx > lanesX0 + 44 && boxFree(tx - 2, y - 9, tw + 4, 9)) {
-        s.clearRect(tx - 2, y - 9, tw + 4, 9, true)
-        s.text(tx, y - 8, tag, 92)
-        placedLabels.push({ x: tx - 2, y: y - 9, w: tw + 4, h: 9 })
+    if (!isSplitMob) {
+      for (const era of MODEL_ERAS) {
+        const y = leftToY(dayToLeftY(era.day)) | 0
+        if (y <= viewY0 + 10 || y >= viewY1 - 8) continue
+        s.hline(lanesX0 - 2, railX - 2, y, 32, 4)
+        if (Math.abs(y - actNodeYPre) < 12) continue
+        const tag = `AI:${era.tag}`
+        const tw = s.textWidth(tag)
+        const tx = railX - tw - 4
+        if (tx > lanesX0 + 44 && boxFree(tx - 2, y - 9, tw + 4, 9)) {
+          s.clearRect(tx - 2, y - 9, tw + 4, 9, true)
+          s.text(tx, y - 8, tag, 92)
+          placedLabels.push({ x: tx - 2, y: y - 9, w: tw + 4, h: 9 })
+        }
       }
     }
 
     // 2. Vertical Breakout Bus Spine
-    if (isWide) {
-      s.vline(railX, viewY0, viewY1, 62)
-      for (let d = 0; d < TOTAL_DAYS; d += 14) {
-        const y = leftToY(dayToLeftY(d)) | 0
-        if (y > viewY0 + 2 && y < viewY1 - 2) s.hline(railX - 2, railX + 1, y, 88)
-      }
+    s.vline(railX, viewY0, viewY1, 62)
+    for (let d = 0; d < TOTAL_DAYS; d += 14) {
+      const y = leftToY(dayToLeftY(d)) | 0
+      if (y > viewY0 + 2 && y < viewY1 - 2) s.hline(railX - 2, railX + 1, y, 88)
     }
 
     // 3. 6 Separate Vertical Track Lanes (true-time Bayer spectrogram + forks + phase hatches)
+    const wfRows = Math.max(0, Math.ceil((viewY1 - viewY0) / 3))
+    if (wfRows > rowDayInt.length) {
+      rowDayInt = new Int16Array(wfRows + 32)
+      rowDayFrac = new Float32Array(wfRows + 32)
+    }
+    const maxLy = DAY_LEFT_Y[TOTAL_DAYS - 1]
+    let dCur = 0
+    for (let r = 0; r < wfRows; r++) {
+      const ly = camLeftY + (viewY0 + r * 3 - leftAnchor)
+      if (ly <= 0) {
+        rowDayInt[r] = 0
+        rowDayFrac[r] = 0
+      } else if (ly >= maxLy) {
+        rowDayInt[r] = TOTAL_DAYS - 1
+        rowDayFrac[r] = 0
+      } else {
+        while (dCur + 1 < TOTAL_DAYS && DAY_LEFT_Y[dCur + 1] <= ly) dCur++
+        const span = DAY_LEFT_Y[dCur + 1] - DAY_LEFT_Y[dCur]
+        rowDayInt[r] = dCur
+        rowDayFrac[r] = span > 0.001 ? (ly - DAY_LEFT_Y[dCur]) / span : 0
+      }
+    }
+
+    const rawEndY = leftToY(maxLy)
+    const fullEndY = Math.min(viewY1, rawEndY | 0)
+    const finaleY = leftToY(STATIONS[lastIdx].leftY) | 0
+    const tailLen = 12
+    const minHw = isSplitMob ? 2 : 4
+    const maxHwScale = laneW * 0.4
+    if (rawEndY >= viewY0 + 4 && rawEndY <= viewY1 - 4) {
+      s.hline(lanesX0 - 2, railX, rawEndY | 0, 32, 3)
+    }
     for (let ti = 0; ti < TRACKS.length; ti++) {
       const tr = TRACKS[ti]
       const cx = laneCenter(ti)
@@ -1147,29 +1269,44 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
       const reveal = trackReveal[ti]
       if (reveal <= 0.01) continue
 
-      const birthY = leftToY(dayToLeftY(tr.birthDay))
-      if (birthY < wfY1 + 20) {
+      const birthY = leftToY(DAY_LEFT_Y[tr.birthDay])
+      if (birthY < viewY1 + 20) {
         const startY = Math.max(viewY0, birthY | 0)
-        const fullEndY = Math.min(wfY1, leftToY(dayToLeftY(TOTAL_DAYS - 1)) | 0)
         const endY = Math.round(startY + (fullEndY - startY) * reveal)
 
-        const arr = timelineData.dailyCommits[tr.id]
-        const maxDay = Math.max(...arr, 1)
-        for (let sy = startY; sy < endY; sy += 3) {
-          const ly = camLeftY + (sy - leftAnchor)
-          const df = leftYToDay(ly)
-          if (df < tr.birthDay - 0.5) continue
-          const dInt = Math.floor(df)
-          const frac = df - dInt
-          const c0 = arr[Math.max(0, Math.min(TOTAL_DAYS - 1, dInt))] ?? 0
-          const c1 = arr[Math.max(0, Math.min(TOTAL_DAYS - 1, dInt + 1))] ?? 0
-          const u = 0.5 - 0.5 * Math.cos(frac * Math.PI)
-          const cInterp = c0 * (1 - u) + c1 * u
-          if (cInterp <= 0.05) continue
+        const heatArr = TRACK_HEAT[ti]
+        const revMul = reveal * (dimmed ? 0.25 : 1)
+        const r0 = Math.max(0, Math.floor((startY - viewY0) / 3))
+        const r1 = Math.min(wfRows, Math.ceil((endY - viewY0) / 3))
+        for (let r = r0; r < r1; r++) {
+          const dInt = rowDayInt[r]
+          if (dInt < tr.birthDay) continue
+          const frac = rowDayFrac[r]
+          const h0 = heatArr[dInt]
+          const h1 = dInt + 1 < TOTAL_DAYS ? heatArr[dInt + 1] : h0
+          const inten = (h0 + (h1 - h0) * frac) * revMul
+          if (inten <= 0.015) continue
+          const sy = viewY0 + r * 3
           const sh = Math.min(3, endY - sy)
-          const inten = normHeat(cInterp, maxDay) * reveal * (dimmed ? 0.25 : 1)
-          const hw = Math.max(4, Math.round(inten * (laneW * 0.4)))
+          if (sh <= 0) continue
+          const hw = Math.max(minHw, Math.round(inten * maxHwScale))
           s.heatRect(cx - hw, sy, hw * 2, sh, inten)
+        }
+
+        // Tapered decay tail after the final recorded day so active lanes merge cleanly into the finale bus
+        if (reveal > 0.7 && rawEndY < viewY1 + 2) {
+          const lastInten = heatArr[TOTAL_DAYS - 1] * revMul
+          if (lastInten > 0.015) {
+            const baseHw = Math.max(minHw, Math.round(lastInten * maxHwScale))
+            for (let step = 0; step < 4; step++) {
+              const ty = (rawEndY | 0) + step * 3
+              if (ty >= viewY1 || ty >= finaleY - 2) break
+              const k = 1 - (step + 1) / 4.5
+              const thw = Math.max(1, Math.round(baseHw * k))
+              const tsh = Math.min(3, Math.min(viewY1, finaleY - 2) - ty)
+              if (tsh > 0) s.heatRect(cx - thw, ty, thw * 2, tsh, lastInten * k * 0.85)
+            }
+          }
         }
 
         for (const ph of PHASES) {
@@ -1177,7 +1314,16 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
           const py0 = Math.max(viewY0, leftToY(dayToLeftY(ph.d0)) | 0)
           const py1 = Math.min(endY, leftToY(dayToLeftY(ph.d1)) | 0)
           if (py1 - py0 > 4) {
-            s.hatchedRect(cx - 4, py0, 9, py1 - py0, Math.round((dimmed ? 38 : 98) * reveal), 5, 2)
+            const phw = isSplitMob ? 3 : 4
+            s.hatchedRect(
+              cx - phw,
+              py0,
+              phw * 2 + 1,
+              py1 - py0,
+              Math.round((dimmed ? 38 : 98) * reveal),
+              5,
+              2,
+            )
           }
         }
 
@@ -1188,12 +1334,31 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
             s.vline(cx, startY + pOff, Math.min(endY, startY + pOff + 5), 225)
         }
 
+        // Terminal lead from the last day into the collective finale bus
+        if (reveal > 0.7 && rawEndY < viewY1 + 4 && finaleY > (rawEndY | 0)) {
+          const leadY0 = Math.max(viewY0, rawEndY | 0)
+          const leadY1 = Math.min(viewY1, finaleY)
+          const leadCol = Math.round((dimmed ? 48 : bestSt.idx === lastIdx ? 185 : 112) * reveal)
+          if (leadY1 > leadY0) {
+            s.vline(cx, leadY0, leadY1, leadCol)
+            const leadSpan = finaleY - (rawEndY | 0)
+            if (!dimmed && leadSpan > tailLen && bestSt.idx === lastIdx) {
+              const pu = (tSec * 1.4 + ti * 0.17) % 1
+              const pyPulse = Math.round((rawEndY | 0) + pu * leadSpan)
+              if (pyPulse >= viewY0 && pyPulse <= viewY1) s.fillRect(cx - 1, pyPulse, 3, 2, 235)
+            }
+          }
+          if (finaleY >= viewY0 + 1 && finaleY <= viewY1 - 1) {
+            s.fillRect(cx - 1, finaleY - 1, 3, 3, Math.min(245, leadCol + 35))
+          }
+        }
+
         if (tr.parent && birthY >= viewY0 - 20 && birthY <= viewY1 + 20) {
           const pTrack = TRACK_BY_ID[tr.parent]
           const px = laneCenter(pTrack.idx)
           const by = birthY | 0
           const py = by - 12
-          const bendX = px + Math.min(12, Math.abs(cx - px))
+          const bendX = px + Math.min(isSplitMob ? 6 : 12, Math.abs(cx - px))
           const tipX = Math.round(bendX + (cx - bendX) * reveal)
           const col = Math.round((dimmed ? 60 : 215) * reveal)
           s.line(px, py, bendX, by, col)
@@ -1201,12 +1366,14 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
           const u = (tSec * 1.15 + ti * 0.23) % 1
           s.circle(Math.round(bendX + (tipX - bendX) * u), by, 2, 255, true)
           if (reveal > 0.72) {
-            s.diamond(cx, by, 5, 255, true)
-            const bw = s.textWidth(tr.code) + 6
-            const bx = Math.max(lanesX0, Math.min(railX - bw - 4, cx - (bw >> 1)))
-            const pyPill = by - 16
-            s.pill(bx, pyPill, tr.code, 225, false)
-            placedLabels.push({ x: bx, y: pyPill, w: bw, h: 11 })
+            s.diamond(cx, by, isSplitMob ? 4 : 5, 255, true)
+            if (!isSplitMob) {
+              const bw = s.textWidth(tr.code) + 6
+              const bx = Math.max(lanesX0, Math.min(railX - bw - 4, cx - (bw >> 1)))
+              const pyPill = by - 16
+              s.pill(bx, pyPill, tr.code, 225, false)
+              placedLabels.push({ x: bx, y: pyPill, w: bw, h: 11 })
+            }
           }
         }
       }
@@ -1240,23 +1407,45 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
 
     // 5. Dynamic left-ruler pointer '>' tracking the ACTIVE event's real-time nodeY
     const actNodeY = leftToY(bestSt.leftY) | 0
-    if (actNodeY >= viewY0 + 3 && actNodeY <= wfY1 - 3) {
+    if (actNodeY >= viewY0 + 3 && actNodeY <= viewY1 - 3) {
       const ptrX = lanesX0 - 7
       s.hline(ptrX + 5, laneCenter(bestSt.trackIdx) - 7, actNodeY, 64, 2)
       s.text(ptrX, actNodeY - 3, '>', 255)
     }
 
-    // 6. Scene-anchored Stations + Articulated Diagonal Callout Fan-Out
-    const rectW = canvasRect.width > 0 ? canvasRect.width : window.innerWidth
-    const rectH = canvasRect.height > 0 ? canvasRect.height : window.innerHeight
-    const scaleX = rectW / w
-    const scaleY = rectH / h
-    opts.sceneDom.style.top = `${Math.round(viewY0 * scaleY)}px`
-    opts.sceneDom.style.bottom = `${Math.round(BOT_H * scaleY)}px`
+    // 6. Scene-anchored Stations + Articulated Callout Fan-Out
+    const nextSceneTop = Math.round(viewY0 * scaleY)
+    const nextSceneBot = Math.round(BOT_H * scaleY)
+    if (nextSceneTop !== sceneTopPx) {
+      sceneTopPx = nextSceneTop
+      opts.sceneDom.style.top = `${nextSceneTop}px`
+      if (isTouchMode) {
+        opts.sceneDom.style.bottom = 'auto'
+        opts.sceneDom.style.height = `${Math.max(80, maxVh - nextSceneTop)}px`
+      } else {
+        opts.sceneDom.style.height = ''
+      }
+    }
+    if (isTouchMode) {
+      const nextClipBot = Math.max(0, maxVh - curVisVh + nextSceneBot)
+      if (nextClipBot !== sceneClipBotPx) {
+        sceneClipBotPx = nextClipBot
+        opts.sceneDom.style.clipPath = `inset(0px 0px ${nextClipBot}px 0px)`
+      }
+    } else if (nextSceneBot !== sceneBotPx) {
+      sceneBotPx = nextSceneBot
+      opts.sceneDom.style.bottom = `${nextSceneBot}px`
+      opts.sceneDom.style.clipPath = ''
+    }
 
-    const maxCardHeightPx = Math.max(58, Math.round((STATION_PITCH - schH - 6) * scaleY))
+    const maxCardHeightPx = Math.max(
+      58,
+      Math.round((layoutPitch - schH - (isWide ? 8 : 22)) * scaleY),
+    )
+    const cardLeftPx = Math.round(stationX * scaleX)
+    const cardWidthPx = Math.round(stationW * scaleX)
 
-    const drawOrder = STATIONS.slice().sort((a, b) => {
+    drawOrder.sort((a, b) => {
       const pa = a.idx === bestSt.idx ? 2 : a.idx === state.hoverIdx ? 1 : 0
       const pb = b.idx === bestSt.idx ? 2 : b.idx === state.hoverIdx ? 1 : 0
       return pa - pb
@@ -1265,17 +1454,20 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     for (const st of drawOrder) {
       const rev = trackReveal[st.trackIdx]
       const ny = leftToY(st.leftY) | 0
-      const schY = Math.round(rightToSchY(st.rightY))
+      const schY = Math.round(rightToSchY(st.idx))
       const portY = schY + portOffset
       const domEl = opts.stationEls[st.idx]
+      const cache = domCache[st.idx]
 
       const isAct = st.idx === bestSt.idx
       const isHov = st.idx === state.hoverIdx
-      const stationVisible = isWide ? schY + schH + 128 > viewY0 && schY - 20 < viewY1 : isAct
-      const nodeVisible = ny >= viewY0 - 6 && ny <= wfY1 + 6 && rev > 0.25
+      const stationVisible = schY + schH + 200 > viewY0 && schY - 20 < viewY1
+      const nodeVisible = ny >= viewY0 - 6 && ny <= viewY1 + 6 && rev > 0.25
 
-      if (!stationVisible && domEl) {
-        domEl.style.display = 'none'
+      if (!stationVisible && domEl && cache.vis) {
+        cache.vis = false
+        domEl.style.visibility = 'hidden'
+        domEl.style.pointerEvents = 'none'
       }
       if (!stationVisible && !nodeVisible) continue
 
@@ -1305,60 +1497,68 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
             s.clearRect(nx - 3, ny - 3, 7, 7, true)
             s.circle(nx, ny, isAct ? 3 : 2, nv, true)
           }
-          if (isAct) s.diamond(nx, ny, 6, 255, true)
+          if (isAct) s.diamond(nx, ny, isSplitMob ? 5 : 6, 255, true)
           else if (isHov) s.diamond(nx, ny, 5, 220, false)
 
           pushSceneHit(nx - 12, ny - 7, 24, 14, () => scrollToStation(st.idx))
 
-          const lbl = e.short
-          const lw = s.textWidth(lbl)
-          if (isAct && e.kind !== 'SPAWN') {
-            const pw = lw + 6
-            let lx = nx + 9
-            if (lx + pw > railX - 4) lx = nx - pw - 9
-            const ly = ny - 13
-            if (lx >= lanesX0 - 2 && ly > viewY0 + 2 && boxFree(lx, ly, pw, 11)) {
-              s.pill(lx, ly, lbl, 245, true)
-              placedLabels.push({ x: lx, y: ly, w: pw, h: 11 })
-            }
-          } else if (!isAct && !dimmed && rev > 0.7 && e.kind !== 'SPAWN') {
-            let lx = nx + 7
-            if (lx + lw + 2 > railX - 4) lx = nx - lw - 7
-            const ly = ny - 3
-            if (
-              lx >= lanesX0 - 2 &&
-              ly > viewY0 + 2 &&
-              ly < viewY1 - 9 &&
-              boxFree(lx - 2, ly - 1, lw + 4, 9)
-            ) {
-              s.clearRect(lx - 2, ly - 1, lw + 4, 9, true)
-              s.text(lx, ly, lbl, Math.round(145 * rev))
-              placedLabels.push({ x: lx - 2, y: ly - 1, w: lw + 4, h: 9 })
-              pushSceneHit(lx - 2, ly - 2, lw + 4, 11, () => scrollToStation(st.idx))
+          if (!isSplitMob) {
+            const lbl = e.short
+            const lw = s.textWidth(lbl)
+            if (isAct && e.kind !== 'SPAWN') {
+              const pw = lw + 6
+              let lx = nx + 9
+              if (lx + pw > railX - 4) lx = nx - pw - 9
+              const ly = ny - 13
+              if (lx >= lanesX0 - 2 && ly > viewY0 + 2 && boxFree(lx, ly, pw, 11)) {
+                s.pill(lx, ly, lbl, 245, true)
+                placedLabels.push({ x: lx, y: ly, w: pw, h: 11 })
+              }
+            } else if (!isAct && !dimmed && rev > 0.7 && e.kind !== 'SPAWN') {
+              let lx = nx + 7
+              if (lx + lw + 2 > railX - 4) lx = nx - lw - 7
+              const ly = ny - 3
+              if (
+                lx >= lanesX0 - 2 &&
+                ly > viewY0 + 2 &&
+                ly < viewY1 - 9 &&
+                boxFree(lx - 2, ly - 1, lw + 4, 9)
+              ) {
+                s.clearRect(lx - 2, ly - 1, lw + 4, 9, true)
+                s.text(lx, ly, lbl, Math.round(145 * rev))
+                placedLabels.push({ x: lx - 2, y: ly - 1, w: lw + 4, h: 9 })
+                pushSceneHit(lx - 2, ly - 2, lw + 4, 11, () => scrollToStation(st.idx))
+              }
             }
           }
         } else if (st.key === 'intro') {
           s.diamond(nx, ny, isAct ? 6 : 4, Math.round(255 * focus), true)
         } else if (st.key === 'finale') {
-          s.hline(laneCenter(0), laneCenter(TRACKS.length - 1), ny, Math.round(165 * focus))
+          const x0 = laneCenter(0)
+          const x1 = laneCenter(TRACKS.length - 1)
+          s.hline(x0, x1, ny, Math.round((isAct ? 210 : 145) * focus))
+          if (isAct && x1 > x0) {
+            const bu = (tSec * 1.1) % 1
+            s.fillRect(Math.round(x0 + (x1 - x0) * bu) - 1, ny - 1, 3, 3, 245)
+          }
           s.diamond(nx, ny, isAct ? 6 : 4, Math.round(255 * focus), true)
         }
 
-        if (isWide) {
-          s.hline(
-            railX - 2,
-            railX + 2,
-            ny,
-            Math.round((isAct ? 255 : stationVisible ? 150 : 75) * rev),
-          )
-        }
+        s.hline(
+          railX - 2,
+          railX + 2,
+          ny,
+          Math.round((isAct ? 255 : stationVisible ? 150 : 75) * rev),
+        )
       }
 
-      if (isWide && rev > 0.25 && (stationVisible || nodeVisible)) {
+      if (rev > 0.25 && (stationVisible || nodeVisible)) {
         if (stationVisible) {
           const dy = portY - ny
-          const stubL = railX + 5
-          const diagDx = Math.max(12, Math.min(30, Math.round(Math.abs(dy))))
+          const stubL = railX + (isSplitMob ? 3 : 5)
+          const diagDx = isSplitMob
+            ? Math.max(6, Math.min(12, Math.round(Math.abs(dy))))
+            : Math.max(12, Math.min(30, Math.round(Math.abs(dy))))
           const kneeX = stubL + diagDx
           const jackX = stationX - 4
 
@@ -1395,61 +1595,39 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
       }
 
       if (stationVisible) {
-        if (isWide) {
-          drawStationSchematic(s, stationX, schY, stationW, schH, st, tSec, focus)
-          s.chevronJack(stationX, portY, Math.round(255 * focus), isAct || isHov)
-          pushSceneHit(stationX, schY, stationW, schH, () => scrollToStation(st.idx))
-        } else {
-          // Mobile handheld deck: render live 60fps schematic docked below the waterfall + articulated trace
-          s.setClip(viewY0, viewY1)
-          s.clearRect(rulerX - 2, mobSchY - 11, w - rulerX + 2, viewY1 - mobSchY + 11, true)
-          s.hline(rulerX, w - 4, mobSchY - 10, 52, 2)
-
-          const portX = Math.max(mobSchX + 18, Math.min(mobSchX + mobSchW - 18, nx))
-          const clampedNy = Math.max(viewY0 + 6, Math.min(wfY1 - 4, ny))
-          const kneeY = Math.max(clampedNy + 6, mobSchY - 10)
-          s.vline(nx, clampedNy + 6, kneeY, 245)
-          if (portX !== nx) s.hline(nx, portX, kneeY, 245)
-          s.vline(portX, kneeY, mobSchY - 3, 245)
-          const mPoly = [
-            [nx, clampedNy + 6],
-            [nx, kneeY],
-            [portX, kneeY],
-            [portX, mobSchY - 3],
-          ] as const
-          const mpu = (tSec * 1.45) % 1
-          const [mpx, mpy] = samplePolyline(mPoly, mpu)
-          s.fillRect(Math.round(mpx) - 1, Math.round(mpy) - 1, 3, 3, 255)
-
-          drawStationSchematic(s, mobSchX, mobSchY, mobSchW, schH, st, tSec, 1)
-          // Top entry jack sitting flush on the top edge above schematic header text
-          s.diamond(portX, mobSchY - 2, 3, 255, true)
-          s.setClip(viewY0, wfY1)
-        }
+        drawStationSchematic(s, stationX, schY, stationW, schH, st, tSec, focus)
+        s.chevronJack(stationX, portY, Math.round(255 * focus), isAct || isHov)
+        pushSceneHit(stationX, schY, stationW, schH, () => scrollToStation(st.idx), viewY0, viewY1)
 
         if (domEl) {
-          domEl.style.display = 'flex'
-          if (isWide) {
-            const copyLogicalY = schY + schH + 2 - viewY0
-            domEl.style.top = '0px'
-            domEl.style.bottom = ''
-            domEl.style.left = `${Math.round(stationX * scaleX)}px`
-            domEl.style.right = ''
-            domEl.style.width = `${Math.round(stationW * scaleX)}px`
-            domEl.style.maxHeight = `${maxCardHeightPx}px`
-            domEl.style.transform = `translate3d(0, ${Math.round(copyLogicalY * scaleY)}px, 0)`
-            domEl.style.opacity = String(isAct ? 1 : (0.44 + focus * 0.42).toFixed(2))
-          } else {
-            const cardTopPx = Math.round((mobSchY + schH + 3 - viewY0) * scaleY)
-            const cardHpx = Math.max(0, Math.floor((viewY1 - (mobSchY + schH + 5)) * scaleY))
-            domEl.style.top = `${cardTopPx}px`
-            domEl.style.bottom = ''
-            domEl.style.left = `${Math.round(mobSchX * scaleX)}px`
-            domEl.style.right = ''
-            domEl.style.width = `${Math.round(mobSchW * scaleX)}px`
-            domEl.style.maxHeight = `${cardHpx}px`
-            domEl.style.transform = 'none'
-            domEl.style.opacity = '1'
+          if (!cache.vis) {
+            cache.vis = true
+            domEl.style.visibility = 'visible'
+            domEl.style.pointerEvents = 'auto'
+          }
+          if (cache.left !== cardLeftPx) {
+            cache.left = cardLeftPx
+            domEl.style.left = `${cardLeftPx}px`
+          }
+          if (cache.width !== cardWidthPx) {
+            cache.width = cardWidthPx
+            domEl.style.width = `${cardWidthPx}px`
+          }
+          const cardMaxH = st.idx === STATIONS.length - 1 ? 0 : maxCardHeightPx
+          if (cache.maxH !== cardMaxH) {
+            cache.maxH = cardMaxH
+            domEl.style.maxHeight = cardMaxH === 0 ? 'none' : `${cardMaxH}px`
+          }
+          const copyYpx = Math.round((schY + schH + 2 - viewY0) * scaleY)
+          if (cache.y !== copyYpx) {
+            cache.y = copyYpx
+            domEl.style.transform = `translate3d(0, ${copyYpx}px, 0)`
+          }
+          const opVal = isAct ? 1 : 0.44 + focus * 0.42
+          const opStep = Math.round(opVal * 50)
+          if (cache.op !== opStep) {
+            cache.op = opStep
+            domEl.style.opacity = (opStep / 50).toFixed(2)
           }
         }
       }
@@ -1462,17 +1640,13 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     const mapH = Math.max(20, viewH - 10)
     s.clearRect(0, viewY0, mapX + mapW + 3, viewH, true)
     s.strokeRect(mapX - 1, mapY0 - 1, mapW + 2, mapH + 2, state.draggingRibbon ? 235 : 62)
-    const peakTokM = Math.max(1, timelineData.totals.peakDayTokensB * 1000)
+    const ribbonW = mapW - 3
     for (let py = 0; py < mapH; py++) {
-      const d = Math.min(TOTAL_DAYS - 1, Math.floor((py / mapH) * TOTAL_DAYS))
-      let sum = 0
-      for (const tr of TRACKS) sum += timelineData.dailyCommits[tr.id][d] ?? 0
-      s.heatRect(mapX, mapY0 + py, mapW - 3, 1, normHeat(sum, MAX_DAILY_COMMITS))
-      const tokM = timelineData.dailyTokM[d] ?? 0
-      if (tokM > 5) {
-        const tv = Math.min(245, Math.round(55 + (tokM / peakTokM) * 190))
-        s.hline(mapX + mapW - 2, mapX + mapW - 1, mapY0 + py, tv)
-      }
+      const d = Math.min(TOTAL_DAYS - 1, ((py * TOTAL_DAYS) / mapH) | 0)
+      const rh = DAY_RIBBON_HEAT[d]
+      if (rh > 0.015) s.heatRect(mapX, mapY0 + py, ribbonW, 1, rh)
+      const tv = DAY_RIBBON_TOK[d]
+      if (tv > 0) s.hline(mapX + mapW - 2, mapX + mapW - 1, mapY0 + py, tv)
     }
     const visDay0 = Math.max(0, leftYToDay(camLeftY - (leftAnchor - viewY0)))
     const visDay1 = Math.min(TOTAL_DAYS - 1, leftYToDay(camLeftY + (viewY1 - leftAnchor)))
@@ -1491,14 +1665,15 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     s.hline(0, w - 1, topH - 1, 78)
     s.fillRect(6, isWide ? 5 : 7, 5, 5, 255)
     s.text(14, isWide ? 4 : 6, 'NULZ', 255)
-    s.text(6, isWide ? 15 : 18, `CH ${activeChannels}/${TRACKS.length}`, 145)
+    s.text(6, isWide ? 15 : 19, `CH ${activeChannels}/${TRACKS.length}`, 145)
     if (!isWide) s.hline(0, w - 1, 33, 36)
 
     const chipY = isWide ? 4 : 36
-    const meterY = chipY + 15
+    const meterY = chipY + 14
+    const splitSlotW = (w - 16) / TRACKS.length
     for (let ti = 0; ti < TRACKS.length; ti++) {
       const tr = TRACKS[ti]
-      const cx = laneCenter(ti)
+      const cx = isSplitMob ? Math.round(8 + (ti + 0.5) * splitSlotW) : laneCenter(ti)
       const born = trackReveal[ti] > 0.35
       const isOwner =
         (bestSt.event !== null && bestSt.event.track === tr.id) ||
@@ -1507,7 +1682,9 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
       const flashAge =
         born && state.spawnFlash[ti] > 0 ? Math.min(1, (nowMs - state.spawnFlash[ti]) / 680) : 1
 
-      const fw = Math.min(isWide ? 39 : 46, Math.max(24, (laneW - 2) | 0))
+      const fw = isSplitMob
+        ? Math.min(62, Math.max(36, Math.floor(splitSlotW - 4)))
+        : Math.min(isWide ? 39 : 46, Math.max(24, (laneW - 2) | 0))
       const fx = cx - (fw >> 1)
       if (!born) {
         s.strokeRect(fx, chipY, fw, 11, 32)
@@ -1522,18 +1699,9 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
           s.strokeRect(fx, chipY, fw, 11, 130)
           s.text(cx - (s.textWidth(tr.code) >> 1), chipY + 2, tr.code, 195)
         }
-        const arr = timelineData.dailyCommits[tr.id]
-        let winC = 0
-        for (
-          let d = Math.max(0, curDayInt - 7);
-          d <= Math.min(TOTAL_DAYS - 1, curDayInt + 7);
-          d++
-        ) {
-          winC += arr[d] ?? 0
-        }
         const barW = Math.max(
           2,
-          Math.min(fw - 2, Math.round((Math.log1p(winC) / Math.log1p(140)) * (fw - 2))),
+          Math.min(fw - 2, Math.round(TRACK_WIN_BAR[ti][curDayInt] * (fw - 2))),
         )
         s.hline(fx + 1, fx + fw - 2, meterY + 3, 34)
         s.fillRect(fx + 1, meterY, barW, 4, solid ? 250 : 140)
@@ -1592,12 +1760,9 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
       s.text(74, viewY1 + 6, liveModel.slice(0, maxModelChars), 195)
     }
 
-    presentSurface(s, ctx!, imgData!, state.disp)
+    presenter!.present(s, state.disp, presenter!.drawsFx, activeH)
 
-    const needsMotion =
-      state.playing ||
-      Math.abs(state.touchVelY) > 1 ||
-      Math.abs(state.targetRightY - state.camRightY) >= 0.05
+    const needsMotion = state.playing || Math.abs(state.targetRightY - state.camRightY) >= 0.05
     if (!reducedMotion || needsMotion) {
       rafId = requestAnimationFrame(renderFrame)
     }
@@ -1621,24 +1786,37 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
 
   const resizeObserver =
     typeof ResizeObserver !== 'undefined'
-      ? new ResizeObserver(() => {
-          if (!destroyed) resizeSurface(true)
+      ? new ResizeObserver(entries => {
+          if (destroyed) return
+          const entry = entries[entries.length - 1]
+          const r = entry?.contentRect
+          resizeSurface(true, r?.width, r?.height)
         })
       : null
-  resizeObserver?.observe(opts.canvas)
+  resizeObserver?.observe(opts.viewportEl)
 
   window.addEventListener('scroll', onScroll, { passive: true })
-  syncWheelListener()
+  window.addEventListener('wheel', onWheel, { passive: true })
+  window.addEventListener('touchstart', onPassiveTouchStart, { passive: true })
+  window.addEventListener('touchmove', onPassiveTouchMove, { passive: true })
+  window.addEventListener('touchend', onPassiveTouchEnd, { passive: true })
+  window.addEventListener('touchcancel', onPassiveTouchEnd, { passive: true })
   window.addEventListener('resize', onResize)
+  window.visualViewport?.addEventListener('resize', onVisualViewportResize)
   window.addEventListener('keydown', onKeyDown)
   document.addEventListener('visibilitychange', onVisibilityChange)
   desktopQuery?.addEventListener('change', onResize)
   coarseQuery?.addEventListener('change', onResize)
   motionQuery?.addEventListener('change', onMotionChange)
-  opts.viewportEl.addEventListener('touchstart', onTouchStart, { passive: false })
-  opts.viewportEl.addEventListener('touchmove', onTouchMove, { passive: false })
-  opts.viewportEl.addEventListener('touchend', onTouchEnd, { passive: false })
-  opts.viewportEl.addEventListener('touchcancel', onTouchCancel)
+  opts.railScrubEl.addEventListener('touchstart', onRailTouchStart, { passive: false })
+  opts.railScrubEl.addEventListener('touchmove', onRailTouchMove, { passive: false })
+  opts.railScrubEl.addEventListener('touchend', onRailTouchEnd, { passive: false })
+  opts.railScrubEl.addEventListener('touchcancel', onRailTouchCancel)
+  opts.railScrubEl.addEventListener('pointerdown', onRailPointerDown)
+  opts.railScrubEl.addEventListener('pointermove', onRailPointerMove)
+  opts.railScrubEl.addEventListener('pointerup', onRailPointerUp)
+  opts.railScrubEl.addEventListener('pointercancel', cancelPointer)
+  opts.railScrubEl.addEventListener('lostpointercapture', cancelPointer)
   opts.canvas.addEventListener('pointerdown', onPointerDown)
   opts.canvas.addEventListener('pointermove', onPointerMove)
   opts.canvas.addEventListener('pointerup', onPointerUp)
@@ -1654,40 +1832,63 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
   return {
     setDisp: d => {
       state.disp = d
+      markActive()
       scheduleTick()
     },
-    setPlaying,
+    setPlaying: on => {
+      markActive()
+      setPlaying(on)
+    },
     scrollToStation,
-    stepStation,
     focusTrack: trackId => {
       state.focusTrack = trackId
+      markActive()
       scheduleTick()
     },
     setHoverIdx: idx => {
       if (isTouchMode) return
       state.hoverIdx = idx
+      markActive()
       scheduleTick()
     },
     destroy: () => {
       destroyed = true
       cancelTick()
       resizeObserver?.disconnect()
+      presenter!.destroy()
+      opts.viewportEl.style.height = ''
+      opts.canvas.style.height = ''
+      opts.sceneDom.style.height = ''
+      opts.sceneDom.style.clipPath = ''
+      opts.railScrubEl.style.top = ''
+      opts.railScrubEl.style.bottom = ''
+      opts.railScrubEl.style.height = ''
+      opts.railScrubEl.style.width = ''
       delete opts.rootEl.dataset.engine
       delete opts.rootEl.dataset.touch
+      delete opts.rootEl.dataset.gl
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('wheel', onWheel)
-      opts.viewportEl.removeEventListener('wheel', onWheel)
-      wheelMode = 'none'
+      window.removeEventListener('touchstart', onPassiveTouchStart)
+      window.removeEventListener('touchmove', onPassiveTouchMove)
+      window.removeEventListener('touchend', onPassiveTouchEnd)
+      window.removeEventListener('touchcancel', onPassiveTouchEnd)
       window.removeEventListener('resize', onResize)
+      window.visualViewport?.removeEventListener('resize', onVisualViewportResize)
       window.removeEventListener('keydown', onKeyDown)
       document.removeEventListener('visibilitychange', onVisibilityChange)
       desktopQuery?.removeEventListener('change', onResize)
       coarseQuery?.removeEventListener('change', onResize)
       motionQuery?.removeEventListener('change', onMotionChange)
-      opts.viewportEl.removeEventListener('touchstart', onTouchStart)
-      opts.viewportEl.removeEventListener('touchmove', onTouchMove)
-      opts.viewportEl.removeEventListener('touchend', onTouchEnd)
-      opts.viewportEl.removeEventListener('touchcancel', onTouchCancel)
+      opts.railScrubEl.removeEventListener('touchstart', onRailTouchStart)
+      opts.railScrubEl.removeEventListener('touchmove', onRailTouchMove)
+      opts.railScrubEl.removeEventListener('touchend', onRailTouchEnd)
+      opts.railScrubEl.removeEventListener('touchcancel', onRailTouchCancel)
+      opts.railScrubEl.removeEventListener('pointerdown', onRailPointerDown)
+      opts.railScrubEl.removeEventListener('pointermove', onRailPointerMove)
+      opts.railScrubEl.removeEventListener('pointerup', onRailPointerUp)
+      opts.railScrubEl.removeEventListener('pointercancel', cancelPointer)
+      opts.railScrubEl.removeEventListener('lostpointercapture', cancelPointer)
       opts.canvas.removeEventListener('pointerdown', onPointerDown)
       opts.canvas.removeEventListener('pointermove', onPointerMove)
       opts.canvas.removeEventListener('pointerup', onPointerUp)
