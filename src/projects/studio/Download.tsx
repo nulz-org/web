@@ -59,6 +59,20 @@ export function Download() {
     }
   }, [state])
 
+  const trackDownload = (option: { platform: string; arch: string; url: string }) => {
+    if (!release) return
+    trackEvent('studio_download', {
+      platform: option.platform,
+      arch: option.arch,
+      version: release.version,
+      file: option.url.split('/').pop(),
+    })
+  }
+
+  const trackReleases = () => {
+    trackEvent('studio_releases_click', { version: release?.version })
+  }
+
   return (
     <details className={styles.download} ref={ref}>
       <summary>
@@ -84,14 +98,10 @@ export function Download() {
               <a
                 key={option.platform}
                 href={option.url}
-                onClick={() =>
-                  trackEvent('studio_download', {
-                    platform: option.platform,
-                    arch: option.arch,
-                    version: release.version,
-                    file: option.url.split('/').pop(),
-                  })
-                }
+                onClick={() => trackDownload(option)}
+                onAuxClick={event => {
+                  if (event.button === 1) trackDownload(option)
+                }}
               >
                 <strong>{option.platform}</strong>
                 {option.arch}
@@ -110,7 +120,10 @@ export function Download() {
             href={`${repository}/releases`}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => trackEvent('studio_releases_click', { version: release?.version })}
+            onClick={trackReleases}
+            onAuxClick={event => {
+              if (event.button === 1) trackReleases()
+            }}
           >
             All releases <Icon name="external" size={13} />
           </a>
