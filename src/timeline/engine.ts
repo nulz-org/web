@@ -1822,7 +1822,7 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
       const mdlBox = s.pill(74, viewY1 + 4, mdlStr, 195, false)
 
       const totalB = timelineData.totals.tokensTotal / 1e9
-      const tokStr = `TOK ${formatTokensB(liveTokM)}/${totalB.toFixed(1)}B`
+      const tokStr = `TOK ${formatTokensB(liveTokM)}/${totalB.toFixed(2)}B`
       const outStr = `OUT ${liveOutM.toFixed(1)}M`
       const rightText = `${tokStr} · ${outStr}`
       const rx = w - s.textWidth(rightText) - 8
@@ -1841,7 +1841,7 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
         }
       }
     } else {
-      const totalB = (timelineData.totals.tokensTotal / 1e9).toFixed(1)
+      const totalB = (timelineData.totals.tokensTotal / 1e9).toFixed(2)
       const tokStr = `${formatTokensB(liveTokM)}/${totalB}B`
       const rx = w - s.textWidth(tokStr) - 6
       s.text(rx, viewY1 + 6, tokStr, 245)

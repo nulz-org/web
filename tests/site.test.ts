@@ -160,17 +160,20 @@ test('timeline schematics stay inside their frame across narrow mobile widths', 
     const surf = new PixelSurface(surfW, surfH)
 
     for (const st of STATIONS) {
-      surf.clear()
-      drawStationSchematic(surf, padX, padY, w, h, st, 1.35, 1)
+      const phases = st.viz === 'tcm-mpc555' ? [0.2, 1.5, 2.8, 4.1, 5.4] : [1.35]
+      for (const tSec of phases) {
+        surf.clear()
+        drawStationSchematic(surf, padX, padY, w, h, st, tSec, 1)
 
-      for (let y = 0; y < surfH; y++) {
-        for (let x = 0; x < surfW; x++) {
-          const i = y * surfW + x
-          if (surf.L[i] === 0 && surf.H[i] === 0) continue
-          assert.ok(
-            x >= padX && x < padX + w && y >= padY && y < padY + h,
-            `${st.key} (${st.viz}) wrote outside frame at w=${w}: (${x - padX}, ${y - padY})`,
-          )
+        for (let y = 0; y < surfH; y++) {
+          for (let x = 0; x < surfW; x++) {
+            const i = y * surfW + x
+            if (surf.L[i] === 0 && surf.H[i] === 0) continue
+            assert.ok(
+              x >= padX && x < padX + w && y >= padY && y < padY + h,
+              `${st.key} (${st.viz}) wrote outside frame at w=${w} t=${tSec}: (${x - padX}, ${y - padY})`,
+            )
+          }
         }
       }
 
