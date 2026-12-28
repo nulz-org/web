@@ -154,13 +154,19 @@ test('timeline schematics stay inside their frame across narrow mobile widths', 
   const padX = 16
   const padY = 8
 
+  const seenViz = new Set<string>()
+  for (const st of STATIONS) {
+    assert.ok(!seenViz.has(st.viz), `duplicate station viz ${st.viz} on ${st.key}`)
+    seenViz.add(st.viz)
+  }
+
   for (const w of widths) {
     const surfW = w + padX * 2 + 64
     const surfH = h + padY * 2 + 16
     const surf = new PixelSurface(surfW, surfH)
 
     for (const st of STATIONS) {
-      const phases = st.viz === 'tcm-mpc555' ? [0.2, 1.5, 2.8, 4.1, 5.4] : [1.35]
+      const phases = st.viz === 'tcm-mpc555' ? [0.2, 1.5, 2.8, 4.1, 5.4] : [0.35, 1.85]
       for (const tSec of phases) {
         surf.clear()
         drawStationSchematic(surf, padX, padY, w, h, st, tSec, 1)

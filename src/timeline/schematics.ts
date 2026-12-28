@@ -99,7 +99,7 @@ export function drawStationSchematic(
       `${timelineData.totals.commits.toLocaleString('en-US')} COMMITS · ${totalTokensB}B TOK · ${timelineData.tracks.length} CH`,
       sc(165),
     )
-  } else if (viz.startsWith('boot-')) {
+  } else if (viz === 'boot-root') {
     const cols = 16
     const rows = 4
     const mapW = Math.floor(iw * 0.63)
@@ -126,22 +126,183 @@ export function drawStationSchematic(
     }
     const rx = ix + mapW + 8
     const rw = iw - mapW - 8
-    const cfg: Record<string, readonly [string, string, string]> = {
-      'boot-root': ['SH7058 1MB', 'RAW IMAGE', 'HEX PARSE'],
-      'boot-flash': ['ROM 0X8725', 'BIT0 -> 0', 'POPCR OK'],
-      'boot-recover': ['AFAC D304', 'WDT 250HZ', 'GDB16 +5P'],
-      'boot-jk00d': ['SH7059 REC', '12028 BLK', 'FEISTEL'],
-    }
-    const [l0, l1, l2] = cfg[viz] ?? ['SH7058 ROM', 'VPP 12.4V', 'CRC MATCH']
     const addr = (curCell * 0x4000).toString(16).toUpperCase().padStart(6, '0')
     const pct = Math.round(((curCell + 1) / total) * 100)
-    s.text(rx, iy + 2, l0, sc(245))
+    s.text(rx, iy + 2, 'SH7058 1MB', sc(245))
     s.text(rx, iy + 13, `0X${addr}`, sc(195))
-    s.text(rx, iy + 24, l1, sc(165))
-    s.text(rx, iy + 35, l2, sc(185))
+    s.text(rx, iy + 24, 'RAW IMAGE', sc(165))
+    s.text(rx, iy + 35, 'HEX PARSE', sc(185))
     s.strokeRect(rx, iy + 47, rw - 2, 7, sc(105))
     s.fillRect(rx + 2, iy + 49, Math.round(((rw - 6) * pct) / 100), 3, sc(245))
     s.text(rx, iy + ih - 8, `VERIFY ${String(pct).padStart(3, ' ')}%`, sc(190))
+  } else if (viz === 'boot-flash') {
+    // Single-bit developer immobilizer: ROM[0x8725].bit0 -> 0 -> POPCR -> 6-cyl ignition fire
+    const bitCellW = Math.min(18, Math.floor((iw - 80) / 8))
+    const regW = bitCellW * 8
+    const flipped = Math.floor(tSec * 1.1) % 2 === 1
+    s.text(ix, iy, 'ROM[0X8725]', sc(240))
+    s.text(ix + regW - 53, iy, flipped ? 'BIT0 = 0' : 'BIT0 = 1', sc(flipped ? 255 : 175))
+    const bits = [0, 1, 0, 0, 1, 0, 1, flipped ? 0 : 1]
+    const regY = iy + 10
+    for (let b = 0; b < 8; b++) {
+      const bx = ix + b * bitCellW
+      const isB0 = b === 7
+      s.strokeRect(bx, regY, bitCellW - 1, 14, sc(isB0 ? 255 : 105))
+      if (isB0) s.heatRect(bx + 1, regY + 1, bitCellW - 3, 12, (flipped ? 0.85 : 0.35) * focus)
+      const val = String(bits[b])
+      s.text(bx + ((bitCellW - 6) >> 1), regY + 4, val, sc(isB0 ? 255 : 175))
+    }
+    // Data-flow wire from bit 0 down and right to POPCR -> IGN driver
+    const b0Cx = ix + 7 * bitCellW + (bitCellW >> 1)
+    const rx = ix + regW + 8
+    const rw = iw - regW - 8
+    const wireY = iy + 36
+    s.vline(b0Cx, regY + 14, wireY, sc(flipped ? 245 : 120))
+    s.hline(b0Cx, rx - 1, wireY, sc(flipped ? 245 : 120))
+    if (flipped) {
+      const pu = (tSec * 3.4) % 1
+      const segA = wireY - (regY + 14)
+      const segB = rx - 1 - b0Cx
+      const d = pu * (segA + segB)
+      const px = d < segA ? b0Cx : Math.round(b0Cx + (d - segA))
+      const py = d < segA ? Math.round(regY + 14 + d) : wireY
+      s.fillRect(px - 1, py - 1, 3, 3, sc(255))
+    }
+    // Lower left: 6-cyl ignition spark trace waking up when bit0 === 0
+    const spW = Math.max(54, b0Cx - ix - 8)
+    s.strokeRect(ix, iy + 29, spW, 21, sc(flipped ? 195 : 85))
+    s.text(ix + 3, iy + 32, flipped ? 'IGN FIRE OK' : 'NATS HOLD', sc(flipped ? 255 : 140))
+    const baseY = iy + 46
+    for (let px = 3; px < spW - 3; px++) {
+      const ph = (px + Math.floor(tSec * 40)) % 18
+      const spike = flipped && ph < 3 ? (ph === 1 ? 6 : 3) : 0
+      s.vline(ix + px, baseY - spike, baseY, sc(spike ? 255 : 95))
+    }
+    // Right: POPCR gate + crank status box
+    s.strokeRect(rx, iy + 2, rw - 1, 22, sc(flipped ? 245 : 125))
+    if (flipped) s.heatRect(rx + 1, iy + 3, rw - 3, 20, 0.42 * focus)
+    s.text(rx + 4, iy + 5, 'POPCR GATE', sc(250))
+    s.text(rx + 4, iy + 14, flipped ? 'UNLOCKED' : 'BLOCKED', sc(flipped ? 255 : 155))
+    s.strokeRect(rx, iy + 28, rw - 1, 22, sc(flipped ? 255 : 110))
+    if (flipped) s.heatRect(rx + 1, iy + 29, rw - 3, 20, 0.44 * focus)
+    s.text(rx + 4, iy + 31, 'JK08A BENCH', sc(215))
+    s.text(rx + 4, iy + 40, flipped ? 'CRANK FIRE' : '5-SITE FAIL', sc(flipped ? 255 : 150))
+    footText(
+      'JK08A BENCH FLASH · 1-BIT DEV IMMO -> CRANK',
+      'JK08A FLASH · 1-BIT IMMO -> CRANK',
+      170,
+    )
+  } else if (viz === 'boot-recover') {
+    // SH-2E BRA delay-slot MOV.L @(PC) trap (AFAC D304) + 3 bricked ECUs + 250 Hz Arduino WDT rig
+    const lw = Math.floor((iw - 6) * 0.52)
+    const rx = ix + lw + 6
+    const rw = iw - lw - 6
+    const trapFlash = Math.floor(tSec * 3.0) % 2 === 0
+
+    // Left top: SH-2E pipeline trap
+    s.strokeRect(ix, iy, lw, 29, sc(165))
+    s.text(ix + 4, iy + 3, 'BRA +N', sc(200))
+    s.text(ix + lw - 28, iy + 3, 'AFAC', sc(160))
+    s.strokeRect(ix + 3, iy + 13, lw - 6, 13, sc(trapFlash ? 255 : 170))
+    s.heatRect(ix + 4, iy + 14, lw - 8, 11, (trapFlash ? 0.46 : 0.24) * focus)
+    s.text(ix + 6, iy + 16, fitText('MOV.L (PC) D304', 'MOV.L  D304', lw - 12), sc(255))
+
+    // Left bottom: 3 ECU recovery slots
+    const ecuW = Math.floor((lw - 4) / 3)
+    const recIdx = Math.floor(tSec * 1.4) % 4
+    for (let i = 0; i < 3; i++) {
+      const ex = ix + i * (ecuW + 2)
+      const ok = i < recIdx
+      s.strokeRect(ex, iy + 32, ecuW, 18, sc(ok ? 245 : 115))
+      if (ok) s.heatRect(ex + 1, iy + 33, ecuW - 2, 16, 0.42 * focus)
+      s.text(ex + 3, iy + 34, `ECU${i + 1}`, sc(ok ? 255 : 175))
+      s.text(ex + 3, iy + 42, ok ? 'OK' : 'BRK', sc(ok ? 245 : 140))
+    }
+
+    // Right top: 250 Hz Arduino WDT square wave
+    s.strokeRect(rx, iy, rw - 1, 27, sc(175))
+    s.text(rx + 4, iy + 3, fitText('ARDUINO WDT 250HZ', 'WDT 250HZ', rw - 8), sc(245))
+    const wYHi = iy + 13
+    const wYLo = iy + 23
+    const waveW = rw - 7
+    let prevHi = false
+    for (let px = 0; px < waveW; px++) {
+      const hi = (px + Math.floor(tSec * 36)) % 14 < 7
+      s.set(rx + 3 + px, hi ? wYHi : wYLo, sc(hi ? 255 : 145))
+      if (px > 0 && hi !== prevHi) s.vline(rx + 3 + px, wYHi, wYLo, sc(220))
+      prevHi = hi
+    }
+
+    // Right bottom: GDB 16.3 + 5 patches
+    s.strokeRect(rx, iy + 31, rw - 1, 19, sc(215))
+    s.heatRect(rx + 1, iy + 32, rw - 3, 17, 0.32 * focus)
+    s.text(rx + 4, iy + 33, 'GDB 16.3 +5P', sc(250))
+    s.text(rx + 4, iy + 41, 'SH-ELF-RUN', sc(185))
+    footText(
+      '3 BRICKS SAVED · ARDUINO 250HZ WDT · GDB16 +5P',
+      '3 BRICKS · 250HZ WDT · GDB16 +5P',
+      170,
+    )
+  } else if (viz === 'boot-jk00d') {
+    // Clean-room NERS Feistel flasher + intentional SH7059 brick abort at 0x008400 -> 12,028-block recovery
+    const lw = Math.min(106, Math.floor((iw - 6) * 0.43))
+    const rx = ix + lw + 6
+    const rw = iw - lw - 6
+
+    // Left: NERS Feistel cipher round schematic
+    s.strokeRect(ix, iy, lw, 50, sc(175))
+    s.text(ix + 4, iy + 3, fitText('NERS FEISTEL', 'FEISTEL', lw - 8), sc(245))
+    const lx0 = ix + 10
+    const rx0 = ix + lw - 24
+    const fX = ix + (lw >> 1) - 10
+    s.strokeRect(lx0, iy + 13, 14, 9, sc(215))
+    s.text(lx0 + 2, iy + 14, 'L0', sc(235))
+    s.strokeRect(rx0, iy + 13, 14, 9, sc(215))
+    s.text(rx0 + 2, iy + 14, 'R0', sc(235))
+    s.strokeRect(fX, iy + 25, 22, 9, sc(250))
+    s.heatRect(fX + 1, iy + 26, 20, 7, 0.38 * focus)
+    s.text(fX + 3, iy + 26, 'F()', sc(255))
+    // Feistel crossover lines
+    s.line(lx0 + 7, iy + 22, rx0 + 7, iy + 38, sc(165))
+    s.line(rx0 + 7, iy + 22, lx0 + 7, iy + 38, sc(235))
+    const fp = (tSec * 2.2) % 1
+    s.circle(
+      Math.round(rx0 + 7 + (lx0 - rx0) * fp),
+      Math.round(iy + 22 + 16 * fp),
+      2,
+      sc(255),
+      true,
+    )
+    s.strokeRect(lx0, iy + 38, 14, 9, sc(235))
+    s.text(lx0 + 2, iy + 39, 'L1', sc(250))
+    s.strokeRect(rx0, iy + 38, 14, 9, sc(235))
+    s.text(rx0 + 2, iy + 39, 'R1', sc(250))
+
+    // Right top: Intentional mid-write abort at 0x008400 (fail-closed)
+    s.text(rx, iy + 1, 'ABORT 0X008400', sc(245))
+    const barW = rw - 2
+    const abortX = rx + Math.floor(barW * 0.34)
+    s.strokeRect(rx, iy + 11, barW, 9, sc(115))
+    s.fillRect(rx + 2, iy + 13, Math.max(4, abortX - rx - 3), 5, sc(195))
+    s.vline(abortX, iy + 10, iy + 20, sc(255))
+    s.hatchedRect(abortX + 2, iy + 13, rx + barW - abortX - 4, 5, sc(95), 4, 1)
+    s.text(rx, iy + 23, fitText('NORM WRITE: REFUSED', 'NORM: REFUSED', rw), sc(165))
+
+    // Right bottom: Clean recovery across 12,028 blocks
+    const prog = (tSec * 0.38) % 1
+    const blks = Math.min(12028, Math.round(prog * 12028))
+    s.text(rx, iy + 33, `REC ${String(blks).padStart(5, ' ')}/12028`, sc(255))
+    s.strokeRect(rx, iy + 42, barW, 8, sc(140))
+    const fw = Math.round((barW - 4) * prog)
+    if (fw > 0) {
+      s.heatRect(rx + 2, iy + 44, fw, 4, 0.82 * focus)
+      s.fillRect(rx + 2, iy + 44, fw, 4, sc(250))
+    }
+    footText(
+      'SH7059 BRICK TEST · ABORT 0X8400 -> 12,028 BLK OK',
+      'SH7059 · ABORT 0X8400 -> 12028 BLK',
+      170,
+    )
   } else if (viz === 'mfd-unlock') {
     // 16-bit x86 MBR step-tracer + ATA Security sector unlock!
     const traceW = Math.floor(iw * 0.58)
@@ -990,7 +1151,7 @@ export function drawStationSchematic(
     s.text(rx, iy + 26, '-> FUEL DEF', sc(250))
     s.text(rx, iy + 38, 'TCM 0X174', sc(195))
     s.text(ix + 2, iy + ih - 8, 'CODE_0000 · 5AT P/N FAIL-CLOSED GATE', sc(170))
-  } else if (viz === 'rom-atlas' || viz === 'rom-multi') {
+  } else if (viz === 'rom-atlas') {
     const N = 9
     const meshW = Math.floor(iw * 0.62)
     const cx = ix + (meshW >> 1)
@@ -1091,7 +1252,7 @@ export function drawStationSchematic(
       s.text(nx - 20, ny - 4, n.lbl, sc(isH ? 255 : 175))
     }
     s.text(ix + 2, iy + ih - 8, '39 TABLE KERNELS -> 8 TO 439 MAPS', sc(170))
-  } else if (viz.startsWith('can-')) {
+  } else if (viz === 'can-pcan') {
     const ids = ['0X1F9', '0X215', '0X284', '0X6F0', '0X6F1']
     const matW = 148
     for (let r = 0; r < ids.length; r++) {
@@ -1128,15 +1289,72 @@ export function drawStationSchematic(
       p1 = y1
       p2 = y2
     }
-    if (viz === 'can-replay') {
-      s.text(ix + 2, iy + ih - 8, '234K SNAPSHOTS · MLG/TRC REPLAY', sc(175))
-    } else {
-      footText(
-        '97.66 HZ MB26 · 1,000,000 FRAMES · 0 DROPS',
-        '97.66HZ MB26 · 1M FRAMES · 0 DROPS',
-        175,
-      )
+    footText(
+      '97.66 HZ MB26 · 1,000,000 FRAMES · 0 DROPS',
+      '97.66HZ MB26 · 1M FRAMES · 0 DROPS',
+      175,
+    )
+  } else if (viz === 'can-replay') {
+    // Seekable 234k-snapshot MLG/TRC road replay + 0-100 / 100-200 acceleration timers + kb.match
+    const pw = Math.floor((iw - 6) * 0.62)
+    const rx = ix + pw + 6
+    const rw = iw - pw - 6
+    const plotH = 34
+    s.strokeRect(ix, iy, pw, plotH, sc(100))
+    // Vertical speed gate markers (100 km/h and 200 km/h)
+    const g100X = ix + Math.round(pw * 0.42)
+    const g200X = ix + Math.round(pw * 0.86)
+    s.vline(g100X, iy + 2, iy + plotH - 2, sc(75), 2)
+    s.vline(g200X, iy + 2, iy + plotH - 2, sc(75), 2)
+    // Acceleration speed curve 0 -> 200 km/h with shift dips
+    const uHead = (tSec * 0.32) % 1
+    const headX = ix + 3 + Math.round((pw - 6) * uHead)
+    let prevY = iy + plotH - 4
+    for (let px = 3; px < pw - 3; px++) {
+      const u = (px - 3) / Math.max(1, pw - 7)
+      const curve =
+        Math.pow(u, 0.72) - (u > 0.34 && u < 0.39 ? 0.03 : 0) - (u > 0.68 && u < 0.72 ? 0.02 : 0)
+      const py = Math.round(iy + plotH - 4 - Math.max(0, Math.min(1, curve)) * (plotH - 9))
+      const x = ix + px
+      if (x <= headX) s.heatRect(x, py, 1, iy + plotH - 2 - py, (0.28 + curve * 0.55) * focus)
+      if (px > 3) s.line(x - 1, prevY, x, py, sc(x <= headX ? 255 : 105))
+      prevY = py
     }
+    // Live scrub playhead cursor
+    s.vline(headX, iy + 1, iy + plotH - 2, sc(255))
+    s.text(ix + 4, iy + 3, 'VSS MLG', sc(180))
+    const kmh = Math.round(Math.pow(uHead, 0.72) * 208)
+    s.text(ix + pw - 34, iy + 3, `${String(kmh).padStart(3, ' ')}K`, sc(245))
+
+    // Bottom seek scrubber bar + snapshot counter
+    const scY = iy + 38
+    s.strokeRect(ix, scY, pw, 12, sc(115))
+    const scrubW = Math.max(20, pw - 60)
+    const knobX = ix + 4 + Math.round(scrubW * uHead)
+    s.hline(ix + 4, ix + 4 + scrubW, scY + 6, sc(110))
+    s.hline(ix + 4, knobX, scY + 6, sc(245))
+    s.fillRect(knobX - 1, scY + 3, 3, 7, sc(255))
+    const snapK = Math.round(uHead * 234)
+    s.text(ix + pw - 52, scY + 3, `${String(snapK).padStart(3, ' ')}K/234`, sc(215))
+
+    // Right: 0-100 / 100-200 timer boxes + transactional kb.match
+    const hit100 = uHead >= 0.42
+    const hit200 = uHead >= 0.86
+    s.strokeRect(rx, iy, rw - 1, 15, sc(hit100 ? 255 : 115))
+    if (hit100) s.heatRect(rx + 1, iy + 1, rw - 3, 13, 0.55 * focus)
+    s.text(rx + 4, iy + 4, fitText('0-100  LOCK', '0-100 OK', rw - 8), sc(hit100 ? 255 : 175))
+
+    s.strokeRect(rx, iy + 18, rw - 1, 15, sc(hit200 ? 255 : 115))
+    if (hit200) s.heatRect(rx + 1, iy + 19, rw - 3, 13, 0.65 * focus)
+    s.text(rx + 4, iy + 22, fitText('100-200 OK', '100-200', rw - 8), sc(hit200 ? 255 : 175))
+
+    s.strokeRect(rx, iy + 36, rw - 1, 14, sc(195))
+    s.text(rx + 4, iy + 39, fitText('KB.MATCH 3M', 'KB.MATCH', rw - 8), sc(225))
+    footText(
+      '234,657 SNAPS · MLG/TRC SEEK · 0-100 / 100-200',
+      '234K SNAPS · MLG/TRC · 0-100/200',
+      170,
+    )
   } else if (viz.startsWith('logic-')) {
     const sigs = ['IRQ  ', 'RAMRD', 'MB26 ', '0X174']
     const rowH = Math.floor((ih - 12) / 4)
@@ -1334,7 +1552,7 @@ export function drawStationSchematic(
       sc(195),
     )
     s.text(ix + 2, iy + ih - 8, '8.2X HW ISO-TP · N_CS/N_BR · PYUSB', sc(145))
-  } else if (viz.startsWith('studio-')) {
+  } else if (viz === 'studio-dash') {
     const mapW = 104
     const mapH = ih - 11
     s.strokeRect(ix, iy, mapW, mapH, sc(105))
@@ -1369,18 +1587,321 @@ export function drawStationSchematic(
         prev = y
       }
     }
-    const sm: Record<string, readonly [string, string]> = {
-      'studio-dash': ['65X SCROLL-BLIT · 2.5 MS WARM REPAINT', '65X BLIT · 2.5 MS WARM REPAINT'],
-      'studio-ui': ['45 MCP TOOLS · 6 AI CLIS · CANTXGATE', '45 MCP · 6 AI CLIS · CANTXGATE'],
-      'studio-univ': [
-        'MULTI-ROM · ROAD DYNO · DBC + SUBARU SSM2',
-        'MULTI-ROM · DYNO · DBC + SUBARU SSM2',
-      ],
-      'studio-sdk': ['SDK V1.0 · 21 RCS · 1,147 TESTS', 'SDK V1.0 · 21 RCS · 1,147 TESTS'],
-      'studio-v11': ['34 LAYOUTS · 15 DTC GRP · WAL + DFED', '34 LAYOUTS · 15 DTC · WAL + DFED'],
+    footText('65X SCROLL-BLIT · 2.5 MS WARM REPAINT', '65X BLIT · 2.5 MS WARM REPAINT', 185)
+  } else if (viz === 'studio-ui') {
+    // 6 local AI CLIs -> 45 MCP tools -> free READ channel vs hard-coded CanTxGate interlock
+    const gap = Math.max(8, Math.min(14, Math.floor(iw * 0.045)))
+    const c1W = Math.floor((iw - gap * 2) * 0.27)
+    const c2W = Math.floor((iw - gap * 2) * 0.44)
+    const c3W = iw - c1W - c2W - gap * 2
+    const c2X = ix + c1W + gap
+    const c3X = c2X + c2W + gap
+
+    // Left: 6 AI CLI slots (2x3)
+    s.strokeRect(ix, iy, c1W, 50, sc(160))
+    s.text(ix + 4, iy + 3, fitText('6 AI CLIS', '6 CLIS', c1W - 8), sc(235))
+    const actAi = Math.floor(tSec * 2.8) % 6
+    const aiW = Math.floor((c1W - 10) / 2)
+    for (let i = 0; i < 6; i++) {
+      const col = i % 2
+      const row = (i / 2) | 0
+      const ax = ix + 4 + col * (aiW + 2)
+      const ay = iy + 13 + row * 12
+      const isH = i === actAi
+      s.strokeRect(ax, ay, aiW, 9, sc(isH ? 255 : 110))
+      if (isH) s.heatRect(ax + 1, ay + 1, aiW - 2, 7, 0.44 * focus)
+      s.text(ax + 3, ay + 1, `A${i + 1}`, sc(isH ? 255 : 175))
     }
-    const pair = sm[viz]
-    footText(pair?.[0] ?? 'UNIFIED QT WORKBENCH', pair?.[1] ?? 'UNIFIED QT WORKBENCH', 185)
+
+    // Center top: 45 MCP Tools READ bus (open flow)
+    s.strokeRect(c2X, iy, c2W, 22, sc(225))
+    s.heatRect(c2X + 1, iy + 1, c2W - 2, 10, 0.35 * focus)
+    s.text(c2X + 4, iy + 3, fitText('MCP 45 TOOLS', 'MCP 45', c2W - 8), sc(255))
+    s.text(c2X + 4, iy + 13, fitText('READ: LOG/MAP', 'READ OK', c2W - 8), sc(195))
+
+    // Center bottom: hard-coded CanTxGate interlock
+    const gatePulse = Math.floor(tSec * 2.4) % 2 === 0
+    s.strokeRect(c2X, iy + 27, c2W, 23, sc(gatePulse ? 255 : 185))
+    s.heatRect(c2X + 1, iy + 28, c2W - 2, 21, (gatePulse ? 0.44 : 0.24) * focus)
+    s.text(c2X + 4, iy + 30, 'CANTXGATE', sc(255))
+    s.text(c2X + 4, iy + 40, fitText('TX: LOCKED', 'TX LOCK', c2W - 8), sc(240))
+
+    // Wires between columns
+    s.hline(ix + c1W, c2X, iy + 11, sc(200))
+    s.hline(ix + c1W, c2X, iy + 38, sc(145), 2)
+    s.hline(c2X + c2W, c3X, iy + 11, sc(220))
+    // Blocked TX wire with barrier cross
+    const midTx = c2X + c2W + (gap >> 1)
+    s.hline(c2X + c2W, midTx - 2, iy + 38, sc(175))
+    s.line(midTx - 2, iy + 35, midTx + 2, iy + 41, sc(255))
+    s.line(midTx - 2, iy + 41, midTx + 2, iy + 35, sc(255))
+    // Live READ packets moving freely
+    const p1 = ix + c1W + (((tSec * 26) % Math.max(4, gap - 2)) | 0)
+    const p2 = c2X + c2W + (((tSec * 26 + 5) % Math.max(4, gap - 2)) | 0)
+    s.fillRect(p1, iy + 9, 3, 4, sc(255))
+    s.fillRect(p2, iy + 9, 3, 4, sc(255))
+
+    // Right: Studio UI 4-way picker + ECU CAN endpoint
+    s.strokeRect(c3X, iy, c3W - 1, 22, sc(205))
+    s.text(c3X + 4, iy + 3, fitText('STUDIO UI', 'UI PICK', c3W - 8), sc(245))
+    s.text(c3X + 4, iy + 13, fitText('4-WAY PICK', '4-WAY', c3W - 8), sc(180))
+
+    s.strokeRect(c3X, iy + 27, c3W - 1, 23, sc(130))
+    s.text(c3X + 4, iy + 30, 'CAN BUS', sc(205))
+    s.text(c3X + 4, iy + 40, fitText('CONFIRM', 'SAFE', c3W - 8), sc(165))
+    footText(
+      '45 MCP TOOLS · 6 AI CLIS · CANTXGATE FAIL-CLOSED',
+      '45 MCP · 6 AI CLIS · CANTXGATE',
+      175,
+    )
+  } else if (viz === 'studio-univ') {
+    // Virtual Road Dyno (SAE/DIN HP & NM curves) + Multi-ROM Compare diff + .dbc / Subaru SSM2
+    const dw = Math.floor((iw - 6) * 0.56)
+    const rx = ix + dw + 6
+    const rw = iw - dw - 6
+
+    // Left: Virtual Road Dyno chart
+    s.strokeRect(ix, iy, dw, 50, sc(120))
+    s.text(ix + 4, iy + 3, fitText('ROAD DYNO SAE', 'ROAD DYNO', dw - 8), sc(245))
+    s.text(ix + dw - 34, iy + 3, 'HP/NM', sc(175))
+    const uCur = (tSec * 0.42) % 1
+    const curX = ix + 4 + Math.round((dw - 9) * uCur)
+    let pTrq = iy + 44
+    let pHp = iy + 46
+    for (let px = 4; px < dw - 4; px++) {
+      const u = (px - 4) / Math.max(1, dw - 9)
+      const trq = 0.25 + 0.58 * Math.sin(Math.pow(u, 0.7) * Math.PI * 0.88)
+      const hp = Math.min(0.96, trq * (0.28 + u * 0.96))
+      const yT = Math.round(iy + 46 - trq * 31)
+      const yH = Math.round(iy + 46 - hp * 31)
+      const x = ix + px
+      if (x <= curX)
+        s.heatRect(
+          x,
+          Math.min(yT, yH),
+          1,
+          Math.max(2, iy + 47 - Math.min(yT, yH)),
+          (0.25 + hp * 0.55) * focus,
+        )
+      if (px > 4) {
+        s.line(x - 1, pTrq, x, yT, sc(185))
+        s.line(x - 1, pHp, x, yH, sc(255))
+      }
+      pTrq = yT
+      pHp = yH
+    }
+    s.vline(curX, iy + 12, iy + 47, sc(230), 2)
+
+    // Right top: Multi-ROM Compare A vs B grid with live DIFF cells
+    s.strokeRect(rx, iy, rw - 1, 33, sc(165))
+    s.text(rx + 4, iy + 3, fitText('ROM A <> ROM B', 'ROM A<>B', rw - 8), sc(235))
+    const halfW = Math.floor((rw - 12) / 2)
+    const cW = Math.max(7, Math.floor(halfW / 4))
+    const actD = Math.floor(tSec * 2.2) % 3
+    const diffs = [
+      [1, 1],
+      [2, 0],
+      [3, 1],
+    ] as const
+    for (let side = 0; side < 2; side++) {
+      const gx = rx + 4 + side * (halfW + 4)
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 4; c++) {
+          const cx = gx + c * cW
+          const cy = iy + 13 + r * 9
+          const dIdx = diffs.findIndex(([dc, dr]) => dc === c && dr === r)
+          const isD = dIdx >= 0
+          const isH = dIdx === actD
+          s.strokeRect(cx, cy, cW - 1, 8, sc(isH ? 255 : isD ? 210 : 80))
+          if (isD) s.heatRect(cx + 1, cy + 1, cW - 3, 6, (isH ? 0.9 : 0.45) * focus)
+        }
+      }
+    }
+
+    // Right bottom: .DBC + Subaru SSM2 badges
+    const bW = Math.floor((rw - 4) / 2)
+    s.strokeRect(rx, iy + 36, bW, 14, sc(195))
+    s.text(rx + 4, iy + 39, '.DBC', sc(240))
+    s.strokeRect(rx + bW + 3, iy + 36, rw - bW - 4, 14, sc(215))
+    s.heatRect(rx + bW + 4, iy + 37, rw - bW - 6, 12, 0.35 * focus)
+    s.text(rx + bW + 7, iy + 39, 'SSM2', sc(250))
+    footText(
+      'ROAD DYNO SAE/DIN · MULTI-ROM · .DBC + SSM2',
+      'DYNO SAE/DIN · MULTI-ROM · DBC+SSM2',
+      175,
+    )
+  } else if (viz === 'studio-sdk') {
+    // Plugin SDK v1.0 -> PyPI OIDC (13s) -> 21 RCs in 7d + C-Mock 32b J2534 & 1,147 E2E tests
+    const gap = Math.max(8, Math.min(14, Math.floor(iw * 0.045)))
+    const sw = Math.floor((iw - gap * 2 - 2) / 3)
+    const steps: readonly [string, string][] = [
+      ['SDK V1.0', 'MIT 0-QT'],
+      ['OIDC 13S', '3 PYPI'],
+      ['21 RCS', 'IN 7 D'],
+    ]
+    const actS = Math.floor(tSec * 1.9) % 3
+    for (let i = 0; i < 3; i++) {
+      const sx = ix + i * (sw + gap)
+      const isH = i === actS
+      s.strokeRect(sx, iy, sw, 22, sc(isH ? 255 : 155))
+      if (isH) s.heatRect(sx + 1, iy + 1, sw - 2, 20, 0.48 * focus)
+      s.text(sx + 4, iy + 3, steps[i][0], sc(isH ? 255 : 225))
+      s.text(sx + 4, iy + 13, steps[i][1], sc(isH ? 245 : 165))
+      if (i < 2) {
+        const x1 = sx + sw
+        const x2 = x1 + gap
+        s.hline(x1, x2, iy + 11, sc(190))
+        const px = x1 + (((tSec * 24 + i * 5) % Math.max(3, gap - 2)) | 0)
+        s.fillRect(px, iy + 9, 3, 4, sc(255))
+      }
+    }
+
+    // Bottom: Virtual ECU C-Mock harness + 1,147 tests / 24 Docker SSIM baselines
+    const lw = Math.floor((iw - 6) * 0.46)
+    const rx = ix + lw + 6
+    const rw = iw - lw - 6
+    s.strokeRect(ix, iy + 27, lw, 23, sc(185))
+    s.text(ix + 4, iy + 30, fitText('C-MOCK 32B DLL', 'C-MOCK 32B', lw - 8), sc(240))
+    s.text(ix + 4, iy + 40, fitText('VIRTUAL ECU E2E', 'VIRT ECU', lw - 8), sc(180))
+
+    s.strokeRect(rx, iy + 27, rw - 1, 23, sc(225))
+    const pulse = (Math.sin(tSec * 2.5) + 1) * 0.5
+    s.text(rx + 4, iy + 30, fitText('1,147 TESTS · 24 SSIM', '1147 TST 24SSIM', rw - 8), sc(250))
+    const barW = rw - 9
+    const fw = Math.round((barW - 2) * (0.9 + 0.1 * pulse))
+    s.strokeRect(rx + 4, iy + 40, barW, 6, sc(115))
+    s.heatRect(rx + 5, iy + 41, fw, 4, 0.8 * focus)
+    s.fillRect(rx + 5, iy + 42, fw, 2, sc(255))
+    footText(
+      'MIT SDK V1.0 · PYPI OIDC 13S · 1,147 E2E TESTS',
+      'SDK V1.0 · OIDC 13S · 1,147 TESTS',
+      175,
+    )
+  } else if (viz === 'studio-v11') {
+    // 3-panel release: 15 Semantic DTC groups + SQLite WAL Bisection + 08IT 372 B DFED / Cold-boot
+    const gap = 5
+    const cw = Math.floor((iw - gap * 2 - 1) / 3)
+    const c2X = ix + cw + gap
+    const c3X = c2X + cw + gap
+    const c3W = iw - (c3X - ix) - 1
+
+    // Panel 1: 15 Semantic DTC Groups (5x3 matrix)
+    s.strokeRect(ix, iy, cw, 50, sc(175))
+    s.text(ix + 4, iy + 3, fitText('15 DTC GRP', '15 DTC', cw - 8), sc(245))
+    const actDtc = Math.floor(tSec * 4.2) % 15
+    const cellW = Math.max(9, Math.floor((cw - 10) / 5))
+    for (let i = 0; i < 15; i++) {
+      const col = i % 5
+      const row = (i / 5) | 0
+      const dx = ix + 5 + col * cellW
+      const dy = iy + 13 + row * 9
+      const isH = i === actDtc
+      s.strokeRect(dx, dy, cellW - 2, 7, sc(isH ? 255 : 115))
+      if (isH) s.heatRect(dx + 1, dy + 1, cellW - 4, 5, 0.88 * focus)
+      else if (i < actDtc) s.fillRect(dx + 2, dy + 2, cellW - 6, 3, sc(145))
+    }
+    s.text(ix + 4, iy + 41, fitText('34 LAY · 187R', '34 LAYERS', cw - 8), sc(185))
+
+    // Panel 2: SQLite WAL offline spool with poison-pill batch bisection
+    s.strokeRect(c2X, iy, cw, 50, sc(195))
+    s.text(c2X + 4, iy + 3, fitText('WAL BISECT', 'WAL SPOOL', cw - 8), sc(245))
+    const phase = Math.floor(tSec * 1.5) % 3
+    const bw = cw - 10
+    const half = Math.floor((bw - 3) / 2)
+    // Top full batch
+    s.strokeRect(c2X + 5, iy + 13, bw, 8, sc(phase === 0 ? 255 : 130))
+    if (phase === 0) s.heatRect(c2X + 6, iy + 14, bw - 2, 6, 0.6 * focus)
+    // Middle bisected pair (left OK, right poison-pill isolated)
+    s.strokeRect(c2X + 5, iy + 24, half, 8, sc(phase === 1 ? 255 : 145))
+    s.hatchedRect(c2X + 5 + half + 3, iy + 24, bw - half - 3, 8, sc(phase >= 1 ? 235 : 95), 4, 2)
+    // Bottom clean commit
+    s.strokeRect(c2X + 5, iy + 34, half, 5, sc(phase === 2 ? 255 : 120))
+    if (phase === 2) s.fillRect(c2X + 6, iy + 35, half - 2, 3, sc(250))
+    s.text(c2X + 4, iy + 41, phase === 2 ? 'COMMIT OK' : 'ISOLATE', sc(200))
+
+    // Panel 3: 08IT 372 B DFED USB feeder + FAT32 BOT cold-boot
+    s.strokeRect(c3X, iy, c3W, 50, sc(205))
+    s.text(c3X + 4, iy + 3, fitText('08IT DFED', 'DFED 372B', c3W - 8), sc(250))
+    s.text(c3X + 4, iy + 13, '372B PIC', sc(190))
+    // Animated USB feeder packet rail
+    const railY = iy + 25
+    s.hline(c3X + 4, c3X + c3W - 5, railY, sc(135))
+    const px = c3X + 5 + (((tSec * 28) % Math.max(6, c3W - 14)) | 0)
+    s.fillRect(px, railY - 2, 4, 5, sc(255))
+    s.text(c3X + 4, iy + 31, 'FAT32 BOT', sc(220))
+    s.text(c3X + 4, iy + 41, 'NOR DUMP', sc(175))
+    footText(
+      '34 LAYOUTS · 15 DTC GRP · WAL BISECT · 372B DFED',
+      '34 LAY · 15 DTC · WAL · 372B DFED',
+      175,
+    )
+  } else if (viz === 'web-topo') {
+    // nulz.org raw WebGL2 volumetric-efficiency lattice shader in browser frame + 3 runtime deps
+    const gw = Math.floor((iw - 6) * 0.6)
+    const rx = ix + gw + 6
+    const rw = iw - gw - 6
+
+    // Left: Browser frame with live perspective VE lattice
+    s.strokeRect(ix, iy, gw, 50, sc(195))
+    s.hline(ix + 1, ix + gw - 2, iy + 10, sc(105))
+    s.text(ix + 4, iy + 2, 'NULZ.ORG', sc(250))
+    s.text(ix + gw - 28, iy + 2, 'GLSL', sc(170))
+
+    const vpX0 = ix + 2
+    const vpY0 = iy + 12
+    const vpW = gw - 4
+    const vpH = 36
+    const cols = 7
+    const rows = 5
+    const grid: Array<Array<readonly [number, number, number]>> = []
+    for (let r = 0; r < rows; r++) {
+      grid[r] = []
+      const v = r / (rows - 1)
+      const persp = 0.56 + 0.44 * v
+      const rowW = vpW * persp
+      const rowX0 = vpX0 + (vpW - rowW) * 0.5
+      const baseY = vpY0 + 6 + v * (vpH - 9)
+      for (let c = 0; c < cols; c++) {
+        const u = c / (cols - 1)
+        const wave =
+          Math.sin(u * 4.4 - tSec * 2.4 + v * 2.2) * 3.8 + Math.cos(v * 3.5 + tSec * 1.6) * 1.8
+        const px = Math.round(rowX0 + u * rowW)
+        const py = Math.max(vpY0 + 1, Math.min(vpY0 + vpH - 2, Math.round(baseY - wave)))
+        const elev = (wave + 5.6) / 11.2
+        grid[r][c] = [px, py, elev]
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const [px, py, elev] = grid[r][c]
+        if (c + 1 < cols) {
+          const [nx, ny] = grid[r][c + 1]
+          s.line(px, py, nx, ny, sc(75 + elev * 165))
+        }
+        if (r + 1 < rows) {
+          const [nx, ny] = grid[r + 1][c]
+          s.line(px, py, nx, ny, sc(68 + elev * 145))
+        }
+        if (elev > 0.62) s.heatRect(px - 2, py - 1, 4, 3, elev * focus)
+      }
+    }
+    const hc = Math.min(cols - 1, Math.max(0, Math.round(3 + Math.cos(tSec * 1.3) * 2.2)))
+    const hr = Math.min(rows - 1, Math.max(0, Math.round(2 + Math.sin(tSec * 1.1) * 1.4)))
+    s.diamond(grid[hr][hc][0], grid[hr][hc][1], 3, sc(255), true)
+
+    // Right: Zero-framework stack summary
+    s.strokeRect(rx, iy, rw - 1, 50, sc(150))
+    s.heatRect(rx + 1, iy + 1, rw - 3, 11, 0.42 * focus)
+    s.text(rx + 4, iy + 3, 'GLSL 300 ES', sc(255))
+    s.text(rx + 4, iy + 15, '3 DEPS ONLY', sc(230))
+    s.text(rx + 4, iy + 26, 'VITE 8 SSR', sc(190))
+    const fpsOn = Math.floor(tSec * 4) % 2 === 0
+    s.text(rx + 4, iy + 38, '30HZ WORKB', sc(fpsOn ? 250 : 175))
+    footText(
+      'NULZ.ORG · RAW WEBGL2 LATTICE · 3 RUNTIME DEPS',
+      'NULZ.ORG · WEBGL2 · 3 RUNTIME DEPS',
+      175,
+    )
   } else {
     const gh = ih - 11
     const nodes = [
