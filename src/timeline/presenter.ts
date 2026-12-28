@@ -3,7 +3,8 @@ import { buildLutTextureData, presentSurface, type DisplayMode, type PixelSurfac
 export interface SurfacePresenter {
   readonly backend: 'webgl2' | 'webgl1' | '2d'
   readonly drawsFx: boolean
-  resize: (w: number, h: number) => void
+  readonly canvas: HTMLCanvasElement
+  resize: (w: number, h: number) => boolean
   present: (surf: PixelSurface, dispMode: DisplayMode, enableFx: boolean, activeH?: number) => void
   destroy: () => void
 }
@@ -217,6 +218,7 @@ function createWebGLPresenter(
   gl: GL,
   isGL2: boolean,
   onRestore: () => void,
+  onFatalError: () => void,
 ): SurfacePresenter | null {
   const internalFmt = isGL2 ? (gl as WebGL2RenderingContext).R8 : gl.LUMINANCE
   const pixelFmt = isGL2 ? (gl as WebGL2RenderingContext).RED : gl.LUMINANCE
@@ -326,8 +328,10 @@ function createWebGLPresenter(
     curW = curH = curBw = curBh = 0
   }
 
-  function ensureSize(w: number, h: number) {
-    if (lost || (w === curW && h === curH)) return
+  function ensureSize(w: number, h: number, probing = false): boolean {
+    if (lost) return false
+    if (w === curW && h === curH) return true
+    if (!texL || !texH || !texB1 || !texB2 || !fb1 || !fb2) return false
     curW = w
     curH = h
     curBw = (w + 1) >> 1
@@ -345,16 +349,25 @@ function createWebGLPresenter(
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, curBw, curBh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb1)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texB1, 0)
+    const st1 = gl.checkFramebufferStatus(gl.FRAMEBUFFER)
 
     gl.bindTexture(gl.TEXTURE_2D, texB2)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, curBw, curBh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb2)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texB2, 0)
+    const st2 = gl.checkFramebufferStatus(gl.FRAMEBUFFER)
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    if (st1 !== gl.FRAMEBUFFER_COMPLETE || st2 !== gl.FRAMEBUFFER_COMPLETE) {
+      releaseResources()
+      lost = true
+      if (!probing) onFatalError()
+      return false
+    }
+    return true
   }
 
-  if (!allocResources()) {
+  if (!allocResources() || !ensureSize(64, 64, true)) {
     releaseResources()
     return null
   }
@@ -370,7 +383,9 @@ function createWebGLPresenter(
     if (allocResources()) {
       onRestore()
     } else {
+      releaseResources()
       lost = true
+      onFatalError()
     }
   }
 
@@ -380,12 +395,11 @@ function createWebGLPresenter(
   return {
     backend: isGL2 ? 'webgl2' : 'webgl1',
     drawsFx: true,
-    resize: (w, h) => {
-      ensureSize(w, h)
-    },
+    canvas,
+    resize: (w, h) => ensureSize(w, h),
     present: (surf, dispMode, enableFx, activeH) => {
       if (lost || !progExtract || !progBlurH || !progComp) return
-      ensureSize(surf.w, surf.h)
+      if (!ensureSize(surf.w, surf.h)) return
 
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
       gl.activeTexture(gl.TEXTURE0)
@@ -445,28 +459,35 @@ function createWebGLPresenter(
 }
 
 export function createSurfacePresenter(
-  canvas: HTMLCanvasElement,
+  makeCanvas: () => HTMLCanvasElement,
   onRestore: () => void,
+  onFatalError: () => void,
+  force2D = false,
 ): SurfacePresenter | null {
-  const attrs: WebGLContextAttributes = {
-    alpha: false,
-    antialias: false,
-    depth: false,
-    stencil: false,
-    preserveDrawingBuffer: false,
-    powerPreference: 'high-performance',
-  }
-  const gl2 = canvas.getContext('webgl2', attrs)
-  if (gl2) {
-    const p = createWebGLPresenter(canvas, gl2, true, onRestore)
-    if (p) return p
-  }
-  const gl1 = canvas.getContext('webgl', attrs)
-  if (gl1) {
-    const p = createWebGLPresenter(canvas, gl1, false, onRestore)
-    if (p) return p
+  if (!force2D) {
+    const attrs: WebGLContextAttributes = {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      preserveDrawingBuffer: false,
+      powerPreference: 'high-performance',
+    }
+    const c2 = makeCanvas()
+    const gl2 = c2.getContext('webgl2', attrs)
+    if (gl2) {
+      const p = createWebGLPresenter(c2, gl2, true, onRestore, onFatalError)
+      if (p) return p
+    }
+    const c1 = makeCanvas()
+    const gl1 = c1.getContext('webgl', attrs)
+    if (gl1) {
+      const p = createWebGLPresenter(c1, gl1, false, onRestore, onFatalError)
+      if (p) return p
+    }
   }
 
+  const canvas = makeCanvas()
   const ctx = canvas.getContext('2d', { alpha: false })
   if (!ctx) return null
   let imgData: ImageData | null = null
@@ -476,13 +497,15 @@ export function createSurfacePresenter(
   return {
     backend: '2d',
     drawsFx: false,
+    canvas,
     resize: (w, h) => {
-      if (w === curW && h === curH && imgData) return
+      if (w === curW && h === curH && imgData) return true
       curW = w
       curH = h
       canvas.width = w
       canvas.height = h
       imgData = ctx.createImageData(w, h)
+      return true
     },
     present: (surf, dispMode) => {
       if (!imgData || curW !== surf.w || curH !== surf.h) {

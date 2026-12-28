@@ -99,6 +99,11 @@
   visibility: hidden;
 }
 
+.stageHost {
+  position: absolute;
+  inset: 0;
+}
+
 .stage {
   display: none;
   position: absolute;
