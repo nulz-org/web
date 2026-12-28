@@ -142,9 +142,9 @@ export default function Timeline() {
                     From a single SH7058 dump to the <em>nulz</em> ecosystem.
                   </h1>
                   <p className={styles.stDesc}>
-                    Interactive chronograph built from git history, recovered head-unit archives,
-                    and real AI token telemetry. Scroll to watch channels fork on stage while each
-                    breakthrough locks onto its live instrument schematic.
+                    Interactive chronograph built from git history across six channels and real AI
+                    token telemetry. Scroll to watch channels fork on stage while each breakthrough
+                    locks onto its live instrument schematic.
                   </p>
                   <div className={styles.stFoot}>
                     <span className={styles.deskHint}>
