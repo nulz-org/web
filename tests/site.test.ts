@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
+import vm from 'node:vm'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import {
   buildGtagHeadTags,
   DEFAULT_GA_MEASUREMENT_ID,
+  isAnalyticsHost,
   normalizeMeasurementId,
   resolveMeasurementId,
   trackEvent,
@@ -676,9 +678,30 @@ test('prerendered output contains full SEO metadata, JSON-LD, sitemap, robots, a
     studioCssContent.includes(`.${heroClass}`),
     'SSR CSS module hash must match bundled CSS',
   )
+  assert.doesNotMatch(
+    homeHtml,
+    /<script[^>]+googletagmanager\.com/i,
+    'GTM/GA4 must be gated dynamically rather than loaded via an unconditional script tag',
+  )
+  assert.doesNotMatch(
+    timelineHtml,
+    /<script[^>]+googletagmanager\.com/i,
+    'timeline HTML must not emit an unconditional googletagmanager script tag',
+  )
 })
 
-test('GTM/GA4 analytics validates IDs, builds head tags, and fails safely without gtag', () => {
+test('GTM/GA4 analytics validates IDs, gates execution to production HTTPS hosts, and fails safely without gtag', () => {
+  assert.equal(isAnalyticsHost('nulz.org', 'https:'), true)
+  assert.equal(isAnalyticsHost('WWW.NULZ.ORG', 'https:'), true)
+  assert.equal(isAnalyticsHost('nulz.org', 'http:'), false)
+  assert.equal(isAnalyticsHost('localhost', 'https:'), false)
+  assert.equal(isAnalyticsHost('127.0.0.1', 'http:'), false)
+  assert.equal(isAnalyticsHost('192.168.0.10', 'http:'), false)
+  assert.equal(isAnalyticsHost('evil-nulz.org', 'https:'), false)
+  assert.equal(isAnalyticsHost('nulz.org.evil.com', 'https:'), false)
+  assert.equal(isAnalyticsHost('nulz-org.github.io', 'https:'), false)
+  assert.equal(isAnalyticsHost('', 'file:'), false)
+
   assert.equal(normalizeMeasurementId(''), undefined)
   assert.equal(normalizeMeasurementId('G-BAD'), undefined)
   assert.equal(normalizeMeasurementId('UA-123456-1'), undefined)
@@ -695,29 +718,107 @@ test('GTM/GA4 analytics validates IDs, builds head tags, and fails safely withou
   assert.equal(resolveMeasurementId('disabled'), undefined)
 
   assert.deepEqual(buildGtagHeadTags(''), [])
+
+  const runHeadSnippet = (code: string, hostname: string, protocol: string) => {
+    const inserted: Array<{ tag: string; async?: boolean; src?: string }> = []
+    const win: Record<string, unknown> = {
+      location: { hostname, protocol },
+    }
+    const anchor = {
+      parentNode: {
+        insertBefore(node: { tag: string; async?: boolean; src?: string }) {
+          inserted.push(node)
+        },
+      },
+    }
+    const doc = {
+      createElement(tag: string) {
+        return { tag }
+      },
+      getElementsByTagName() {
+        return [anchor]
+      },
+      head: {
+        appendChild(node: { tag: string; async?: boolean; src?: string }) {
+          inserted.push(node)
+        },
+      },
+    }
+    vm.runInNewContext(code, { window: win, document: doc })
+    return { win, inserted }
+  }
+
   const gaTags = buildGtagHeadTags('G-ABC1234567')
-  assert.equal(gaTags.length, 2)
-  assert.equal(gaTags[0]?.attrs?.src, 'https://www.googletagmanager.com/gtag/js?id=G-ABC1234567')
-  assert.ok(gaTags[1]?.children?.includes("gtag('config', 'G-ABC1234567')"))
+  assert.equal(gaTags.length, 1)
+  const gaCode = gaTags[0]?.children ?? ''
+  for (const [host, proto] of [
+    ['127.0.0.1', 'http:'],
+    ['localhost', 'http:'],
+    ['192.168.0.10', 'http:'],
+    ['nulz.org', 'http:'],
+    ['nulz-org.github.io', 'https:'],
+  ]) {
+    const blocked = runHeadSnippet(gaCode, host, proto)
+    assert.equal(blocked.inserted.length, 0, `${proto}//${host} must not load GA4`)
+    assert.equal(blocked.win.dataLayer, undefined)
+    assert.equal(blocked.win.gtag, undefined)
+  }
+  const gaProd = runHeadSnippet(gaCode, 'nulz.org', 'https:')
+  assert.equal(gaProd.inserted.length, 1)
+  assert.equal(gaProd.inserted[0]?.async, true)
+  assert.equal(gaProd.inserted[0]?.src, 'https://www.googletagmanager.com/gtag/js?id=G-ABC1234567')
+  assert.equal(typeof gaProd.win.gtag, 'function')
+  assert.ok(Array.isArray(gaProd.win.dataLayer))
 
   const gtmTags = buildGtagHeadTags('GTM-PSX52559')
-  assert.equal(gtmTags.length, 2)
-  assert.ok(gtmTags[0]?.children?.includes("event: 'gtm.js'"))
-  assert.equal(gtmTags[1]?.attrs?.src, 'https://www.googletagmanager.com/gtm.js?id=GTM-PSX52559')
+  assert.equal(gtmTags.length, 1)
+  const gtmCode = gtmTags[0]?.children ?? ''
+  for (const [host, proto] of [
+    ['127.0.0.1', 'http:'],
+    ['localhost', 'http:'],
+    ['192.168.0.10', 'http:'],
+    ['nulz.org', 'http:'],
+  ]) {
+    const blocked = runHeadSnippet(gtmCode, host, proto)
+    assert.equal(blocked.inserted.length, 0, `${proto}//${host} must not load GTM`)
+    assert.equal(blocked.win.dataLayer, undefined)
+    assert.equal(blocked.win.gtag, undefined)
+  }
+  const gtmProd = runHeadSnippet(gtmCode, 'www.nulz.org', 'https:')
+  assert.equal(gtmProd.inserted.length, 1)
+  assert.equal(gtmProd.inserted[0]?.async, true)
+  assert.equal(gtmProd.inserted[0]?.src, 'https://www.googletagmanager.com/gtm.js?id=GTM-PSX52559')
+  assert.equal(typeof gtmProd.win.gtag, 'function')
+  assert.ok(Array.isArray(gtmProd.win.dataLayer))
+  assert.equal((gtmProd.win.dataLayer as Array<Record<string, unknown>>)[0]?.event, 'gtm.js')
 
   // Safe no-op in SSR / Node without window.gtag.
   assert.doesNotThrow(() =>
     trackEvent('studio_download', { platform: 'macOS', version: undefined }),
   )
 
-  const calls: Array<unknown[]> = []
+  const blockedCalls: Array<unknown[]> = []
+  const blockedLayer: Array<Record<string, unknown>> = []
+  const prodCalls: Array<unknown[]> = []
   const previousWindow = (globalThis as Record<string, unknown>).window
-  ;(globalThis as Record<string, unknown>).window = {
-    gtag: (...args: unknown[]) => calls.push(args),
-  }
   try {
+    ;(globalThis as Record<string, unknown>).window = {
+      location: { hostname: '127.0.0.1', protocol: 'http:' },
+      gtag: (...args: unknown[]) => blockedCalls.push(args),
+      dataLayer: blockedLayer,
+    }
+    trackEvent('studio_download', { platform: 'macOS' })
+    assert.deepEqual(blockedCalls, [])
+    assert.deepEqual(blockedLayer, [])
+
+    ;(globalThis as Record<string, unknown>).window = {
+      location: { hostname: 'nulz.org', protocol: 'https:' },
+      gtag: (...args: unknown[]) => prodCalls.push(args),
+    }
     trackEvent('studio_download', { platform: 'macOS', arch: 'arm64', version: undefined })
-    assert.deepEqual(calls, [['event', 'studio_download', { platform: 'macOS', arch: 'arm64' }]])
+    assert.deepEqual(prodCalls, [
+      ['event', 'studio_download', { platform: 'macOS', arch: 'arm64' }],
+    ])
   } finally {
     if (previousWindow === undefined) delete (globalThis as Record<string, unknown>).window
     else (globalThis as Record<string, unknown>).window = previousWindow

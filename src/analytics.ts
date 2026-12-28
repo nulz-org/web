@@ -4,6 +4,12 @@
  */
 export const DEFAULT_GA_MEASUREMENT_ID = 'GTM-PSX52559'
 
+/**
+ * Production hostnames allowed to load GTM/GA4 and emit analytics events.
+ * Local dev/preview servers, LAN IPs, forks, and file:// URLs are excluded at runtime.
+ */
+export const ANALYTICS_ALLOWED_HOSTS: readonly string[] = ['nulz.org', 'www.nulz.org']
+
 const MEASUREMENT_ID_PATTERN = /^(?:G|GTM)-[A-Z0-9]{6,20}$/i
 const DISABLED_VALUES = new Set(['off', 'false', '0', 'none', 'disabled'])
 
@@ -16,6 +22,13 @@ declare global {
     dataLayer?: Array<Record<string, unknown> | IArguments>
     gtag?: GtagFn
   }
+}
+
+export function isAnalyticsHost(hostname: string | undefined, protocol?: string): boolean {
+  const host = (hostname ?? '').trim().toLowerCase()
+  if (!ANALYTICS_ALLOWED_HOSTS.includes(host)) return false
+  if (protocol !== undefined && protocol.toLowerCase() !== 'https:') return false
+  return true
 }
 
 export function normalizeMeasurementId(raw: string | undefined): string | undefined {
@@ -42,43 +55,34 @@ export function buildGtagHeadTags(measurementId: string): Array<{
 }> {
   const normalized = normalizeMeasurementId(measurementId)
   if (!normalized) return []
-  if (normalized.startsWith('GTM-')) {
-    return [
-      {
-        tag: 'script',
-        children:
-          `window.dataLayer = window.dataLayer || [];\n` +
-          `window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });\n` +
-          `function gtag(){dataLayer.push(arguments);}\n` +
-          `gtag('js', new Date());`,
-        injectTo: 'head',
-      },
-      {
-        tag: 'script',
-        attrs: {
-          async: true,
-          src: `https://www.googletagmanager.com/gtm.js?id=${normalized}`,
-        },
-        injectTo: 'head',
-      },
-    ]
-  }
+  const allowedHosts = JSON.stringify(ANALYTICS_ALLOWED_HOSTS)
+  const isGtm = normalized.startsWith('GTM-')
+  const scriptBase = isGtm
+    ? 'https://www.googletagmanager.com/gtm.js?id='
+    : 'https://www.googletagmanager.com/gtag/js?id='
+  const initBody = isGtm
+    ? `w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});` +
+      `w.gtag=w.gtag||function(){w[l].push(arguments);};` +
+      `w.gtag('js',new Date());`
+    : `w.gtag=w.gtag||function(){w[l].push(arguments);};` +
+      `w.gtag('js',new Date());` +
+      `w.gtag('config',i);`
+
   return [
     {
       tag: 'script',
-      attrs: {
-        async: true,
-        src: `https://www.googletagmanager.com/gtag/js?id=${normalized}`,
-      },
-      injectTo: 'head',
-    },
-    {
-      tag: 'script',
       children:
-        `window.dataLayer = window.dataLayer || [];\n` +
-        `function gtag(){dataLayer.push(arguments);}\n` +
-        `gtag('js', new Date());\n` +
-        `gtag('config', '${normalized}');`,
+        `(function(w,d,s,l,i,a){` +
+        `var loc=w.location;` +
+        `var h=loc&&loc.hostname?String(loc.hostname).toLowerCase():'';` +
+        `if(a.indexOf(h)===-1||!loc||loc.protocol!=='https:')return;` +
+        `w[l]=w[l]||[];` +
+        initBody +
+        `var j=d.createElement(s);j.async=true;j.src='${scriptBase}'+i;` +
+        `var f=d.getElementsByTagName(s)[0];` +
+        `if(f&&f.parentNode)f.parentNode.insertBefore(j,f);` +
+        `else if(d.head)d.head.appendChild(j);` +
+        `})(window,document,'script','dataLayer','${normalized}',${allowedHosts});`,
       injectTo: 'head',
     },
   ]
@@ -86,6 +90,7 @@ export function buildGtagHeadTags(measurementId: string): Array<{
 
 export function trackEvent(name: string, params?: AnalyticsParams): void {
   if (typeof window === 'undefined') return
+  if (!isAnalyticsHost(window.location?.hostname, window.location?.protocol)) return
   const clean: Record<string, string | number | boolean> = {}
   if (params) {
     for (const [key, value] of Object.entries(params)) {
