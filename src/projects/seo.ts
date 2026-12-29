@@ -126,7 +126,7 @@ export function projectSeo(project: Project, organizationUrl: string): PageSeo {
         description: project.description,
         applicationCategory: 'DeveloperApplication',
         applicationSubCategory: 'ECU Tuning and Automotive Telemetry',
-        operatingSystem: 'macOS, Windows',
+        operatingSystem: 'macOS, Windows, Linux',
         isAccessibleForFree: true,
         offers: {
           '@type': 'Offer',
@@ -147,7 +147,7 @@ export function projectSeo(project: Project, organizationUrl: string): PageSeo {
           'Native SM2, gs_usb, PCAN, J2534, K-Line, and external sensor telemetry',
           'Customizable dashboards, gauges, and plots',
           'Built-in AI agent (Claude Code, Codex, Cursor, Antigravity, OpenCode, Kimi) and 41-tool local MCP server',
-          'Extensible Plugin API v1.0, nulz-studio-sdk, and ECU packs',
+          'Extensible Plugin API v1.0 and standalone nulz-studio-sdk for custom OEM, proprietary, and open-source ECU integrations',
         ],
         publisher: { '@id': `${siteOrigin}/#organization` },
       }

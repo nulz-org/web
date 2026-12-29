@@ -79,7 +79,7 @@ const chapters: Chapter[] = [
       </>
     ),
     description:
-      'Extend Studio with ECU definitions, protocol drivers, flashers and analysis tools.',
+      'Write an external plugin with nulz-studio-sdk for a reverse-engineered OEM ECU, proprietary controllers (Link, MoTeC), or open-source ECUs (rusEFI, MegaSquirt, Speeduino).',
     demo: <Overview />,
   },
   {
@@ -174,8 +174,8 @@ export default function Studio() {
             <span>workspace.</span>
           </h1>
           <p>
-            Free, extensible, universal tool for editing calibrations, flashing ECUs, and recording
-            and exploring logs.
+            Extensible desktop ECU workbench for macOS, Windows, and Linux. Plug in a
+            reverse-engineered OEM ECU or any standalone controller.
           </p>
           <div className={styles.install}>
             <Download />
