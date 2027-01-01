@@ -227,10 +227,8 @@ export default function Support() {
         <section className={styles.intro}>
           <h1 className={styles.title}>Support the project</h1>
           <p className={styles.lead}>
-            Everything in nulz is free and open-source, with no paywalls or license keys. Ongoing
-            work requires real bench hardware – donor ECUs, adapters, harnesses – along with AI
-            compute, infrastructure, and engineering time. One-time contributions fund this
-            directly.
+            Everything in nulz is free to use, with no paywalls or license keys. Donations help
+            cover donor ECUs, bench hardware, adapters, and ongoing development.
           </p>
         </section>
 

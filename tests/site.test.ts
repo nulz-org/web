@@ -77,7 +77,7 @@ test('the root renders the project router and slugs are unique', () => {
     assert.ok(html.includes(`src="${project.logo}"`), project.logo)
   }
   assert.ok(html.includes('href="/timeline/"'), 'home should link to /timeline/')
-  assert.ok(html.includes('href="/support/"'), 'home should link to /support/')
+  assert.ok(html.includes('href="/donate/"'), 'home should link to /donate/')
 })
 
 test('timeline renders in SSR without browser globals and exposes expected modes', () => {
@@ -602,8 +602,8 @@ test('prerendered output contains full SEO metadata, JSON-LD, sitemap, robots, a
       type: 'WebPage',
     },
     {
-      file: 'dist/support/index.html',
-      url: absoluteUrl('/support/'),
+      file: 'dist/donate/index.html',
+      url: absoluteUrl('/donate/'),
       ogImage: absoluteUrl(site.ogImage),
       type: 'WebPage',
     },
@@ -654,7 +654,7 @@ test('prerendered output contains full SEO metadata, JSON-LD, sitemap, robots, a
   const homeHtml = readFileSync('dist/index.html', 'utf8')
   const studioHtml = readFileSync('dist/studio/index.html', 'utf8')
   const timelineHtml = readFileSync('dist/timeline/index.html', 'utf8')
-  const supportHtml = readFileSync('dist/support/index.html', 'utf8')
+  const supportHtml = readFileSync('dist/donate/index.html', 'utf8')
   const cssLinks = (html: string) =>
     Array.from(html.matchAll(/<link[^>]+rel="stylesheet"[^>]*href="([^"]+)"/g), m => m[1])
   const homeCss = cssLinks(homeHtml)

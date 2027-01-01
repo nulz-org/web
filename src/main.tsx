@@ -41,7 +41,7 @@ async function start() {
     return
   }
 
-  if (path === '/support' || path === '/support/') {
+  if (path === '/donate' || path === '/donate/') {
     const [{ default: Support }, { supportTitle }] = await Promise.all([
       import('./pages/Support'),
       import('./support/config'),

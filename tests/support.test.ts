@@ -102,6 +102,11 @@ test('support page renders cleanly in SSR with strict English copy, vertical sta
   assert.doesNotMatch(html, /Recommended|Payment rail/i, 'marketing badge and rail tabs removed')
   assert.doesNotMatch(html, /\$5|5,000 RUB|300 \/ 1,500/, 'no explicit amounts or limits in copy')
   assert.doesNotMatch(html, /Russian bank cards/i, 'redundant card wording removed')
+  assert.doesNotMatch(
+    html,
+    /Personal support &amp; dialogue|open-source|AI compute/i,
+    'unnatural or license-inaccurate copy removed',
+  )
   assert.ok(html.includes('no sign-in required'))
   assert.ok(html.includes('href="/"'))
   assert.ok(html.includes(`href="${supportPath}"`))
@@ -132,7 +137,7 @@ test('support page renders cleanly in SSR with strict English copy, vertical sta
   }
 
   const meta = supportSeo(site, organization)
-  assert.equal(meta.canonical, absoluteUrl('/support/'))
+  assert.equal(meta.canonical, absoluteUrl('/donate/'))
 })
 
 test('support links keep one-time donations distinct from monthly memberships', () => {
@@ -224,7 +229,7 @@ test('source parser accepts clean identifiers and drops malformed values', () =>
   assert.equal(parseSupportSource(undefined), undefined)
 })
 
-test('navigation keeps Projects rightmost before GitHub and links to /support/', async () => {
+test('navigation keeps Projects rightmost before GitHub and links to /donate/', async () => {
   const homeHtml = renderToString(createElement(Home))
   const homeDonateIdx = homeHtml.indexOf('>Donate<')
   const homeProjectsIdx = homeHtml.indexOf('>Projects ')
@@ -238,8 +243,8 @@ test('navigation keeps Projects rightmost before GitHub and links to /support/',
     const { default: Page } = await project.load()
     const html = renderToString(createElement(Page))
     assert.ok(
-      html.includes(`href="/support/?from=${project.slug}"`),
-      `${project.slug} should link to /support/?from=${project.slug}`,
+      html.includes(`href="/donate/?from=${project.slug}"`),
+      `${project.slug} should link to /donate/?from=${project.slug}`,
     )
     const donateIdx = html.indexOf('>Donate<')
     const projectsIdx = html.indexOf('>Projects ')
