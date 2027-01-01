@@ -143,12 +143,12 @@ export function projectSeo(project: Project, organizationUrl: string): PageSeo {
         featureList: [
           'ECU flashing (read, edit, write, verify) and Serial EEPROM read/write',
           'Live RAM tuning without reflashing',
-          'Multi-module DTC diagnostics, Freeze Frame, ECU ID/CVN, and LTV',
-          'ROM map editing and 3D surface comparison',
+          'Multi-module DTC diagnostics, service functions, ECU ID/CVN, and LTV',
+          'ROM map editing, 3D surface comparison, and Custom ROM Builder',
           'Native SM2, gs_usb, PCAN, J2534, K-Line, and external sensor telemetry',
           'Customizable dashboards, gauges, and plots',
-          'Built-in AI agent (Claude Code, Codex, Cursor, Antigravity, OpenCode, Kimi) and 41-tool local MCP server',
-          'Extensible Plugin API v1.0 and standalone nulz-studio-sdk for custom OEM, proprietary, and open-source ECU integrations',
+          'Built-in AI agent (Claude Code, Codex, Cursor, Antigravity, OpenCode, Kimi) and 45+ local MCP tools',
+          'Extensible Plugin API v1 and standalone nulz-studio-sdk for custom OEM, proprietary, and open-source ECU integrations',
         ],
         publisher: { '@id': `${siteOrigin}/#organization` },
       }

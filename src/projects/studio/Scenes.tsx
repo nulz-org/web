@@ -472,8 +472,8 @@ export function Assistant() {
               )}
               {waiting && (
                 <div className={styles.txRequest}>
-                  <strong>Confirm CAN Transmit: send_can_frames</strong>
-                  <code>PCAN_USBBUS1 | 500000 bit/s | active/ACK</code>
+                  <strong>Confirm Bus Transmit: send_can_frames</strong>
+                  <code>CAN · PCAN_USBBUS1 · 500000 bit/s · active/ACK</code>
                   <span>Rationale: Turn on both parking lights in the simulator.</span>
                   <pre>1. 0x2F4 [STD DLC=8] 02 01 03 00 00 00 00 00</pre>
                   <div>

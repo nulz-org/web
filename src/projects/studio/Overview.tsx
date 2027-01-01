@@ -15,6 +15,7 @@ const groups = [
     'nulz JSON',
     '2D curves',
     '3D maps',
+    'Custom ROM Builder',
     'Multi-ROM diff',
     'Copy cells',
     'Mirror tables',
@@ -35,16 +36,14 @@ const groups = [
   [
     'ECU tools',
     '#flashing',
-    'Read & write ROM',
+    'Read & write',
     'Backup',
     'Checksums',
-    'Verification',
-    'Flash recovery',
-    'Serial EEPROM',
+    'Recovery',
+    'EEPROM',
     'Multi-module DTC',
-    'Freeze Frame',
-    'ECU ID & CVN',
-    'LTV & fuel trims',
+    'Service functions',
+    'ECU ID & LTV',
   ],
   [
     'Telemetry',
@@ -56,6 +55,7 @@ const groups = [
     'K-Line',
     'OBD-II',
     'DBC',
+    'Dynamic watch',
     'Raw bus capture',
     'Listen only',
     'Wideband',
@@ -66,12 +66,10 @@ const groups = [
     docs + 'features.md',
     'MLG',
     'CSV',
-    'TRC',
-    'candump',
+    'CAN traces',
     'A/B loops',
     'Markers',
-    'Frame stepping',
-    'Clip export',
+    'Variable speed',
     'Crash recovery',
   ],
   [
@@ -103,7 +101,7 @@ const groups = [
     'Catalog',
     'nulz.vq',
     'Subaru SSM2',
-    'Plugin API v1.0',
+    'Plugin API v1',
     'nulz-studio-sdk',
     'ROM formats',
     'Protocol drivers',
@@ -149,7 +147,7 @@ export function Overview() {
         </i>
         <strong>nulz studio</strong>
         <span>
-          41 MCP tools · UI picker · ROM edits · CAN TX
+          45+ MCP tools · UI picker · ROM edits · Bus TX
           <br />
           Claude Code · Codex · Cursor · Antigravity · OpenCode · Kimi
         </span>

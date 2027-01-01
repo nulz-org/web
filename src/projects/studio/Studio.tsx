@@ -4,6 +4,7 @@ import { ProjectPage, type Chapter } from '../../layouts/ProjectPage'
 import { Assistant, LayoutDemo } from './Scenes'
 import { Flash, LiveTune } from './ECU'
 import { Adapters, Overview } from './Overview'
+import { RomBuilder } from './RomBuilder'
 import { Download } from './Download'
 import { SignalField } from './SignalField'
 import { Session } from './Session'
@@ -37,6 +38,18 @@ const chapters: Chapter[] = [
     demo: <LiveTune />,
   },
   {
+    id: 'rom-builder',
+    label: 'ROM builder',
+    title: (
+      <>
+        Build custom <em>ROMs.</em>
+      </>
+    ),
+    description:
+      'Inspect a base binary, pick modular plugin features against live Flash and RAM budgets, and hand off directly to the editor or flasher.',
+    demo: <RomBuilder />,
+  },
+  {
     id: 'layouts',
     label: 'Workspace',
     title: (
@@ -56,7 +69,7 @@ const chapters: Chapter[] = [
       </>
     ),
     description:
-      'Connect Claude Code, Codex, Cursor, Antigravity, OpenCode, or Kimi to 41 local MCP tools to build dashboards, correlate logs with maps, run diagnostics, and review ROM edits.',
+      'Connect Claude Code, Codex, Cursor, Antigravity, OpenCode, or Kimi to 45+ local MCP tools to build dashboards, correlate logs with maps, run diagnostics, and review ROM edits.',
     demo: <Assistant />,
   },
   {

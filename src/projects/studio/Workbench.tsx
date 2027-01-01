@@ -73,7 +73,7 @@ const Explorer = memo(function Explorer() {
             <StudioIcon name="compare" size={11} /> Compare
           </span>
           <span>
-            <StudioIcon name="exportUp" size={11} /> Export
+            <StudioIcon name="exportUp" size={11} /> Save As
           </span>
         </div>
         <div className={styles.selectorRow}>
@@ -180,6 +180,7 @@ export function Workspace() {
           <span>ROM</span>
           <span>View</span>
           <span>Tools</span>
+          <span>Help</span>
         </div>
         <div className={styles.toolbar}>
           <i className={styles.grip} aria-hidden="true" />

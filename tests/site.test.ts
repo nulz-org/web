@@ -418,6 +418,7 @@ test('Studio shows the workbench before the feature demos and keeps playback in 
     'workspace',
     'flashing',
     'live',
+    'rom-builder',
     'layouts',
     'assistant',
     'adapters',
@@ -521,6 +522,63 @@ test('the hero download button has no version and the CAN demo starts inactive',
   assert.doesNotMatch(hero, /SHA256SUMS|>Demo<|class="release"/)
   assert.match(html, /Send a CAN frame/)
   assert.doesNotMatch(html, /data-on="true"|macOS &amp; Windows|<animateMotion/)
+  assert.ok(html.includes('45+ local MCP tools'))
+  assert.ok(html.includes('45+ MCP tools'))
+  assert.ok(html.includes('Custom ROM Builder'))
+  assert.ok(html.includes('Service functions'))
+  assert.ok(html.includes('Dynamic watch'))
+  assert.ok(html.includes('Plugin API v1'))
+  assert.ok(html.includes('Save As'))
+  assert.ok(html.includes('<span>Help</span>'))
+  assert.ok(html.includes('Features &amp; Budget'))
+  assert.ok(html.includes('Flash Budget'))
+  assert.ok(html.includes('RAM Budget'))
+  assert.ok(html.includes('Build Custom ROM'))
+  assert.doesNotMatch(
+    html,
+    /41 local MCP tools|41 MCP tools|47 local MCP tools|47 MCP tools|Plugin API v1\.0|Frame stepping|Freeze Frame|PEAK TRC|Timeline scrub|Clip export|Full Write|Full Flash write/,
+  )
+  const {
+    canReachRomBuilderOutput,
+    computeRomBuilderBudget,
+    defaultRomBuilderSelection,
+    resolveRomBuilderStep,
+  } = await import('../src/projects/studio/romBuilderData')
+  const baseBudget = computeRomBuilderBudget(new Set(defaultRomBuilderSelection))
+  assert.equal(baseBudget.selectedCount, 4)
+  assert.equal(baseBudget.activeFlashWindowCount, 1)
+  assert.equal(baseBudget.hasDynamicPool, true)
+  const withFlex = computeRomBuilderBudget(new Set([...defaultRomBuilderSelection, 'flex-fuel']))
+  assert.equal(withFlex.selectedCount, 5)
+  assert.equal(withFlex.activeFlashWindowCount, 2)
+  assert.equal(withFlex.hasDynamicPool, true)
+  assert.ok(withFlex.flashUsedBytes > baseBudget.flashUsedBytes)
+  const onlyFlex = computeRomBuilderBudget(new Set(['flex-fuel']))
+  assert.equal(onlyFlex.selectedCount, 1)
+  assert.equal(onlyFlex.activeFlashWindowCount, 1)
+  assert.equal(onlyFlex.hasDynamicPool, false)
+  const emptyBudget = computeRomBuilderBudget(new Set())
+  assert.equal(emptyBudget.selectedCount, 0)
+  assert.equal(emptyBudget.activeFlashWindowCount, 0)
+  assert.equal(emptyBudget.hasDynamicPool, false)
+  assert.equal(canReachRomBuilderOutput(0), false)
+  assert.equal(canReachRomBuilderOutput(1), true)
+  assert.equal(resolveRomBuilderStep(2, 0), 1)
+  assert.equal(resolveRomBuilderStep(2, 1), 2)
+  assert.equal(resolveRomBuilderStep(0, 0), 0)
+  assert.ok(html.includes('aria-label="Custom ROM Builder steps"'))
+  assert.ok(html.includes('aria-current="step"'))
+  assert.doesNotMatch(html, /role="tablist"|role="tab"|FlashWriteConstraints/)
+  const studioProject = projects.find(p => p.slug === 'studio')!
+  const studioMeta = projectSeo(studioProject, organization)
+  const software = (studioMeta.jsonLd?.['@graph'] as Array<Record<string, unknown>>)?.find(
+    node => node['@type'] === 'SoftwareApplication',
+  )
+  const featureList = (software?.featureList ?? []) as string[]
+  assert.ok(featureList.some(item => item.includes('45+ local MCP tools')))
+  assert.ok(featureList.some(item => item.includes('Custom ROM Builder')))
+  assert.ok(featureList.some(item => item.includes('service functions')))
+  assert.ok(featureList.some(item => item.includes('Plugin API v1 ')))
 })
 
 test('flashing and live tuning share the controller and the timing gauge belongs to Studio', async () => {
