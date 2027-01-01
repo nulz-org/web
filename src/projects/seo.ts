@@ -1,4 +1,5 @@
 import type { Project } from './index'
+import { supportDescription, supportPath, supportTitle } from '../support/config'
 import { timelineData, timelineTitle } from '../timeline/data'
 
 export const siteOrigin = 'https://nulz.org'
@@ -270,6 +271,75 @@ export function timelineSeo(
               '@type': 'ListItem',
               position: 2,
               name: 'Timeline',
+              item: url,
+            },
+          ],
+        },
+      ],
+    },
+  }
+}
+
+export function supportSeo(
+  site: {
+    name: string
+    icon: string
+    favicon32: string
+    appleIcon: string
+    ogImage: string
+    ogImageAlt: string
+    themeColor: string
+  },
+  organizationUrl: string,
+): PageSeo {
+  const path = supportPath
+  const url = absoluteUrl(path)
+  return {
+    path,
+    title: supportTitle,
+    description: supportDescription,
+    icon: site.icon,
+    favicon32: site.favicon32,
+    appleIcon: site.appleIcon,
+    ogImage: site.ogImage,
+    ogImageAlt: site.ogImageAlt,
+    themeColor: site.themeColor,
+    keywords: [
+      'support nulz',
+      'donate nulz',
+      'sponsor nulz',
+      'open-source ECU tuning',
+      'nulz studio',
+    ],
+    canonical: url,
+    robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@graph': [
+        organizationNode(organizationUrl),
+        {
+          '@type': 'WebPage',
+          '@id': `${url}#webpage`,
+          url,
+          name: supportTitle,
+          description: supportDescription,
+          inLanguage: 'en',
+          isPartOf: { '@id': `${siteOrigin}/#website` },
+          about: { '@id': `${siteOrigin}/#organization` },
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            {
+              '@type': 'ListItem',
+              position: 1,
+              name: 'nulz',
+              item: `${siteOrigin}/`,
+            },
+            {
+              '@type': 'ListItem',
+              position: 2,
+              name: 'Support',
               item: url,
             },
           ],

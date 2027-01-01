@@ -7,6 +7,22 @@ const shapes = {
   pause: <path d="M7 4v16M17 4v16" strokeWidth="5" />,
   graph: <path d="M2 13h5l3-9 4 16 3-10 2 3h3" />,
   grid: <path d="M3 3h18v18H3zM9 3v18m6-18v18M3 9h18M3 15h18" />,
+  copy: (
+    <>
+      <rect x="9" y="9" width="12" height="12" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </>
+  ),
+  check: <path d="m5 13 4 4L19 7" />,
+  close: <path d="M18 6 6 18M6 6l12 12" />,
+  qr: (
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <path d="M14 14h3v3h-3zm4 4h3v3h-3zm0-4h3m-7 7h3" />
+    </>
+  ),
   github: (
     <path
       stroke="none"

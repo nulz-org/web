@@ -45,6 +45,7 @@ export default function Home() {
               <span className={styles.heatCharB}>i</span>ne
             </span>
           </a>
+          <a href="/support/">Donate</a>
           <ProjectMenu />
           <a href={organization} target="_blank" rel="noopener noreferrer" aria-label="GitHub">
             <Icon name="github" size={19} />

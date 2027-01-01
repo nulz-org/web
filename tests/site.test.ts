@@ -77,6 +77,7 @@ test('the root renders the project router and slugs are unique', () => {
     assert.ok(html.includes(`src="${project.logo}"`), project.logo)
   }
   assert.ok(html.includes('href="/timeline/"'), 'home should link to /timeline/')
+  assert.ok(html.includes('href="/support/"'), 'home should link to /support/')
 })
 
 test('timeline renders in SSR without browser globals and exposes expected modes', () => {
@@ -600,6 +601,12 @@ test('prerendered output contains full SEO metadata, JSON-LD, sitemap, robots, a
       ogImage: absoluteUrl(site.ogImage),
       type: 'WebPage',
     },
+    {
+      file: 'dist/support/index.html',
+      url: absoluteUrl('/support/'),
+      ogImage: absoluteUrl(site.ogImage),
+      type: 'WebPage',
+    },
     ...projects.map(project => ({
       file: `dist/${project.slug}/index.html`,
       url: absoluteUrl(`/${project.slug}/`),
@@ -647,14 +654,21 @@ test('prerendered output contains full SEO metadata, JSON-LD, sitemap, robots, a
   const homeHtml = readFileSync('dist/index.html', 'utf8')
   const studioHtml = readFileSync('dist/studio/index.html', 'utf8')
   const timelineHtml = readFileSync('dist/timeline/index.html', 'utf8')
+  const supportHtml = readFileSync('dist/support/index.html', 'utf8')
   const cssLinks = (html: string) =>
     Array.from(html.matchAll(/<link[^>]+rel="stylesheet"[^>]*href="([^"]+)"/g), m => m[1])
   const homeCss = cssLinks(homeHtml)
   const studioCss = cssLinks(studioHtml)
   const timelineCss = cssLinks(timelineHtml)
+  const supportCss = cssLinks(supportHtml)
   assert.ok(homeCss.length >= 1)
   assert.ok(studioCss.length > homeCss.length, 'studio should load its own split stylesheet')
   assert.ok(timelineCss.length > homeCss.length, 'timeline should load its own split stylesheet')
+  assert.ok(supportCss.length > homeCss.length, 'support should load its own split stylesheet')
+  assert.ok(
+    supportCss[0]?.includes('/assets/index-'),
+    'base stylesheet must precede support stylesheet in prerendered HTML',
+  )
   assert.ok(
     timelineCss[0]?.includes('/assets/index-'),
     'base stylesheet must precede page stylesheet in prerendered HTML',
@@ -670,6 +684,10 @@ test('prerendered output contains full SEO metadata, JSON-LD, sitemap, robots, a
   assert.ok(
     !homeCss.some(href => href.toLowerCase().includes('timeline')),
     'home should not load timeline CSS',
+  )
+  assert.ok(
+    !homeCss.some(href => href.toLowerCase().includes('support')),
+    'home should not load support CSS',
   )
   const studioCssContent = studioCss.map(href => readFileSync(`dist${href}`, 'utf8')).join('\n')
   const heroClass = studioHtml.match(/<section class="([^"]+)" data-section="hero"/)?.[1]
@@ -687,6 +705,11 @@ test('prerendered output contains full SEO metadata, JSON-LD, sitemap, robots, a
     timelineHtml,
     /<script[^>]+googletagmanager\.com/i,
     'timeline HTML must not emit an unconditional googletagmanager script tag',
+  )
+  assert.doesNotMatch(
+    supportHtml,
+    /<script[^>]+googletagmanager\.com/i,
+    'support HTML must not emit an unconditional googletagmanager script tag',
   )
 })
 
