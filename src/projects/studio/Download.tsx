@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { trackEvent } from '../../analytics'
 import { Icon } from '../../components/Icon'
 import { repository } from './product'
-import { downloadOptions, fetchLatestRelease, type ReleaseInfo } from './releases'
+import {
+  downloadOptions,
+  fetchLatestRelease,
+  getCachedReleaseState,
+  type ReleaseInfo,
+} from './releases'
 import styles from './Download.module.css'
 
 export function Download() {
@@ -35,6 +40,15 @@ export function Download() {
       document.addEventListener('pointerdown', outside, { signal })
       document.addEventListener('focusin', outside, { signal })
       document.addEventListener('keydown', escape, { signal })
+      const cached = getCachedReleaseState()
+      if (cached.status === 'hit') {
+        setState(cached.release)
+        return
+      }
+      if (cached.status === 'cooldown') {
+        setState(cached.release ?? 'error')
+        return
+      }
       setState('loading')
       fetchLatestRelease(signal).then(latest => {
         if (!signal.aborted) setState(latest ?? 'error')
@@ -89,7 +103,22 @@ export function Download() {
         )}
         {state === 'error' && (
           <div className={styles.status} role="status">
-            Release information unavailable
+            <strong>Latest version unknown</strong>
+            <span className={styles.statusNote}>
+              Download the latest build directly from GitHub Releases.
+            </span>
+            <a
+              href={`${repository}/releases`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.statusAction}
+              onClick={trackReleases}
+              onAuxClick={event => {
+                if (event.button === 1) trackReleases()
+              }}
+            >
+              Open GitHub Releases <Icon name="external" size={13} />
+            </a>
           </div>
         )}
         {release &&
@@ -114,20 +143,22 @@ export function Download() {
               </div>
             ),
           )}
-        <div className={styles.footer}>
-          {release && <strong>v{release.version}</strong>}
-          <a
-            href={`${repository}/releases`}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={trackReleases}
-            onAuxClick={event => {
-              if (event.button === 1) trackReleases()
-            }}
-          >
-            All releases <Icon name="external" size={13} />
-          </a>
-        </div>
+        {state !== 'error' && (
+          <div className={styles.footer}>
+            {release && <strong>v{release.version}</strong>}
+            <a
+              href={`${repository}/releases`}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={trackReleases}
+              onAuxClick={event => {
+                if (event.button === 1) trackReleases()
+              }}
+            >
+              All releases <Icon name="external" size={13} />
+            </a>
+          </div>
+        )}
       </div>
     </details>
   )
