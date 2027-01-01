@@ -158,14 +158,6 @@ export default function Studio() {
         }
         chapters={chapters}
         preview={<Workspace />}
-        credit={
-          <>
-            Design inspired by{' '}
-            <a href="https://stencil.so/tern" target="_blank" rel="noopener noreferrer">
-              Tern <Icon name="external" size={12} />
-            </a>
-          </>
-        }
       >
         <div className={styles.headline}>
           <h1 aria-label="ECU flashing, live tuning and log analysis in one workspace">

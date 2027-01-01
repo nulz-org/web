@@ -1,0 +1,464 @@
+.main {
+  width: min(1240px, 100% - 2 * clamp(20px, 4vw, 64px));
+  margin-inline: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(28px, 4vh, 40px);
+  padding: clamp(44px, 6vh, 76px) 0 clamp(64px, 9vh, 108px);
+}
+
+.intro {
+  max-width: 780px;
+}
+
+.title {
+  font-size: clamp(32px, 4vw, 46px);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.06;
+  color: var(--color-ink);
+}
+
+.lead {
+  margin-top: 16px;
+  font-size: clamp(15px, 1.2vw, 16.5px);
+  line-height: 1.65;
+  color: var(--color-text-quiet);
+}
+
+.stack {
+  width: min(860px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.railCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: clamp(22px, 2.5vw, 28px);
+  border: 1px solid var(--color-border-card);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.cryptoCard {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: clamp(22px, 2.5vw, 28px);
+  border: 1px solid var(--color-border-card);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.railCard[data-primary='true'] {
+  border-color: var(--color-brand-border);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-brand) 10%, var(--color-surface)) 0%,
+    var(--color-surface) 58%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--color-brand-sky) 18%, transparent),
+    0 20px 50px -32px var(--color-brand-glow);
+}
+
+.railInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.railHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.railTitle {
+  font-size: 19px;
+  font-weight: 560;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: var(--color-ink);
+}
+
+.railMethods {
+  font: 450 12px/1.45 var(--font-mono);
+  color: var(--color-text-muted);
+}
+
+.railFootnote {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-dim);
+}
+
+.railActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.primaryCta,
+.secondaryCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 224px;
+  min-height: 46px;
+  padding: 0 16px;
+  border-radius: var(--radius-sm);
+  font: 500 14px/1 var(--font-sans);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  transition:
+    background var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease,
+    color var(--duration-fast) ease;
+}
+
+.primaryCta[data-compact='true'],
+.secondaryCta[data-compact='true'] {
+  min-width: 160px;
+}
+
+.primaryCta {
+  background: var(--gradient-cta);
+  border: 1px solid var(--color-brand-accent-border);
+  color: var(--color-white);
+  box-shadow: var(--shadow-cta);
+}
+
+.primaryCta:hover {
+  background: var(--gradient-cta-hover);
+  color: var(--color-white);
+}
+
+.secondaryCta {
+  background: var(--color-surface-hover);
+  border: 1px solid var(--color-border-control);
+  color: var(--color-paper);
+}
+
+.secondaryCta:hover {
+  border-color: var(--color-brand-border);
+  background: color-mix(in srgb, var(--color-brand) 12%, var(--color-surface-hover));
+  color: var(--color-white);
+}
+
+.ctaIdentity {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.logoTile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(8, 10, 16, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.sep {
+  margin-inline: 6px;
+}
+
+.monthlyInlineLink {
+  display: inline;
+  white-space: nowrap;
+  color: var(--color-brand-soft);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-brand-soft) 36%, transparent);
+  text-underline-offset: 3px;
+  transition:
+    color var(--duration-fast) ease,
+    text-decoration-color var(--duration-fast) ease;
+}
+
+.monthlyInlineLink svg {
+  display: inline-block;
+  vertical-align: -0.12em;
+  margin-left: 3px;
+}
+
+.monthlyInlineLink:hover {
+  color: var(--color-white);
+  text-decoration-color: currentColor;
+}
+
+.cryptoList {
+  display: flex;
+  flex-direction: column;
+  margin: 0 calc(-1 * clamp(22px, 2.5vw, 28px)) calc(-1 * clamp(22px, 2.5vw, 28px));
+  border-top: 1px solid var(--color-border-hairline);
+}
+
+.cryptoItem + .cryptoItem {
+  border-top: 1px solid var(--color-border-hairline);
+}
+
+.cryptoRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 16px clamp(22px, 2.5vw, 28px);
+}
+
+.cryptoIdentity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cryptoLogoWrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-hairline);
+}
+
+.cryptoMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cryptoNetwork {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 14px;
+  font-weight: 560;
+  line-height: 1.25;
+  color: var(--color-ink);
+}
+
+.cryptoAssets {
+  font: 450 11px/1 var(--font-mono);
+  color: var(--color-brand-soft);
+}
+
+.cryptoNote {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--color-text-dim);
+}
+
+.cryptoActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.actionButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-control);
+  background: var(--color-surface-hover);
+  font: 450 12px/1 var(--font-mono);
+  color: var(--color-text-secondary);
+  transition:
+    border-color var(--duration-fast) ease,
+    background var(--duration-fast) ease,
+    color var(--duration-fast) ease;
+}
+
+.actionButton:hover {
+  border-color: var(--color-brand-border);
+  color: var(--color-white);
+}
+
+.actionButton[data-active='true'] {
+  border-color: var(--color-brand-border);
+  background: var(--color-brand-accent-dark);
+  color: var(--color-brand-tint);
+}
+
+.actionButton[data-copied='true'] {
+  border-color: color-mix(in srgb, var(--color-status-verified) 55%, transparent);
+  background: color-mix(in srgb, var(--color-status-verified) 12%, var(--color-surface-hover));
+  color: var(--color-status-ok);
+}
+
+.cryptoAddress {
+  grid-column: 1 / -1;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-hairline);
+  font: 450 12.5px/1.45 var(--font-mono);
+  color: var(--color-text-secondary);
+  word-break: break-all;
+  user-select: all;
+}
+
+.qrBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(4, 6, 12, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+.qrDialog {
+  width: min(372px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 22px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-control);
+  background: var(--color-surface);
+  box-shadow: 0 28px 80px -20px rgba(0, 0, 0, 0.8);
+}
+
+.qrDialogHeader {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.qrClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-hairline);
+  background: transparent;
+  color: var(--color-text-muted);
+  transition:
+    border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    background var(--duration-fast) ease;
+}
+
+.qrClose:hover {
+  border-color: var(--color-border-control);
+  background: var(--color-surface-hover);
+  color: var(--color-white);
+}
+
+.qrFrame {
+  padding: 4px;
+  border-radius: 10px;
+  background: #f8f9ff;
+  line-height: 0;
+}
+
+.qrFrame svg {
+  display: block;
+  width: min(236px, 66vw);
+  height: auto;
+}
+
+.qrDialogNote {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--color-text-dim);
+  text-align: center;
+}
+
+.qrDialogAddress {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-hairline);
+  font: 450 12px/1.45 var(--font-mono);
+  color: var(--color-text-secondary);
+  text-align: center;
+  word-break: break-all;
+  user-select: all;
+}
+
+.qrDialogActions {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+}
+
+.qrDialogActions > * {
+  flex: 1;
+  min-height: 38px;
+}
+
+@media (max-width: 760px) {
+  .main {
+    padding-top: 32px;
+  }
+  .railCard {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 18px;
+    padding: 20px;
+  }
+  .railActions {
+    width: 100%;
+  }
+  .primaryCta,
+  .secondaryCta {
+    flex: 1;
+    min-width: 0;
+  }
+  .primaryCta[data-compact='true'],
+  .secondaryCta[data-compact='true'] {
+    min-width: 0;
+    padding: 0 12px;
+  }
+  .cryptoCard {
+    padding: 20px;
+  }
+  .cryptoList {
+    margin: 0 -20px -20px;
+  }
+  .cryptoRow {
+    grid-template-columns: 1fr;
+    padding: 15px 20px;
+  }
+  .cryptoActions {
+    flex-wrap: wrap;
+  }
+}

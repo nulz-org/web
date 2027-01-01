@@ -41,6 +41,17 @@ async function start() {
     return
   }
 
+  if (path === '/support' || path === '/support/') {
+    const [{ default: Support }, { supportTitle }] = await Promise.all([
+      import('./pages/Support'),
+      import('./support/config'),
+    ])
+    document.title = supportTitle
+    setIcon(site.icon)
+    render(<Support />)
+    return
+  }
+
   const project = resolveProject(path)
   if (project) {
     const { default: Page } = await project.load()

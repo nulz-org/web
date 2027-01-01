@@ -9,6 +9,7 @@ import {
   projectSeo,
   serializeJsonLd,
   siteOrigin,
+  supportSeo,
   timelineSeo,
   type PageSeo,
 } from '../src/projects/seo'
@@ -27,6 +28,7 @@ const ssrModule = (await import(pathToFileURL(resolve('.ssr/entry-server.js')).h
   site: Parameters<typeof homeSeo>[0]
   renderHome: () => string
   renderTimeline: () => string
+  renderSupport: () => string
   renderNotFound: () => string
   renderProject: (slug: string) => Promise<string>
 }
@@ -136,6 +138,7 @@ function buildSitemap() {
   const urls = [
     { loc: `${siteOrigin}/`, changefreq: 'weekly', priority: '1.0' },
     { loc: absoluteUrl('/timeline/'), changefreq: 'weekly', priority: '0.8' },
+    { loc: absoluteUrl('/support/'), changefreq: 'monthly', priority: '0.6' },
     ...ssrModule.projects.map(project => ({
       loc: absoluteUrl(`/${project.slug}/`),
       changefreq: project.slug === 'studio' ? 'weekly' : 'monthly',
@@ -173,6 +176,15 @@ await writeFile(
     timelineSeo(ssrModule.site, ssrModule.organization),
     ssrModule.renderTimeline(),
     'src/pages/Timeline.tsx',
+  ),
+)
+await mkdir('dist/support', { recursive: true })
+await writeFile(
+  'dist/support/index.html',
+  renderDocument(
+    supportSeo(ssrModule.site, ssrModule.organization),
+    ssrModule.renderSupport(),
+    'src/pages/Support.tsx',
   ),
 )
 await writeFile(

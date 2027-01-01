@@ -18,7 +18,6 @@ interface Props {
   backdrop?: ReactNode
   children: ReactNode
   preview?: ReactNode
-  credit?: ReactNode
   chapters: Chapter[]
   rootRef?: RefObject<HTMLDivElement | null>
   reelRef?: RefObject<HTMLDivElement | null>
@@ -30,7 +29,6 @@ export function ProjectPage({
   backdrop,
   children,
   preview,
-  credit,
   chapters,
   rootRef,
   reelRef,
@@ -59,12 +57,13 @@ export function ProjectPage({
           {brand ?? project.name}
         </a>
         <nav aria-label="Main">
-          <ProjectMenu current={project.slug} surface="studio" />
           {project.docs && (
             <a href={project.docs} target="_blank" rel="noopener noreferrer">
               Docs <Icon name="external" size={13} />
             </a>
           )}
+          <a href={`/support/?from=${project.slug}`}>Donate</a>
+          <ProjectMenu current={project.slug} surface="studio" />
           <a
             href={project.repository ?? organization}
             target="_blank"
@@ -119,7 +118,7 @@ export function ProjectPage({
         </main>
         <footer className={styles.footer}>
           <a href={home}>nulz</a>
-          {credit && <p className={styles.credit}>{credit}</p>}
+          <a href={`/support/?from=${project.slug}`}>Donate</a>
           {project.license && (
             <a href={project.license} target="_blank" rel="noopener noreferrer">
               License

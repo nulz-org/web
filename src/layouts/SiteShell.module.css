@@ -50,6 +50,10 @@
   color: var(--color-text-secondary);
 }
 
+.header nav > a.activeNavLink {
+  color: var(--color-white);
+}
+
 .main {
   flex: 1;
   display: flex;
@@ -432,5 +436,26 @@
   }
   .projectCard {
     --logo-h: 24px;
+  }
+}
+
+@media (max-width: 520px) {
+  .header {
+    gap: 10px;
+  }
+  .logo img {
+    height: 16px;
+  }
+  .header nav {
+    gap: 12px;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+  }
+  .header nav > a {
+    white-space: nowrap;
+  }
+  .header nav > a.timelineLink {
+    gap: 5px;
+    letter-spacing: 0.06em;
   }
 }
