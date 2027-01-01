@@ -17,7 +17,7 @@ export function PlaceholderPage({ project }: { project: Project }) {
           <img src={site.logo} alt={site.name} width="684" height="141" />
         </a>
         <nav aria-label="Main">
-          <a href={`/support/?from=${project.slug}`}>Donate</a>
+          <a href={`/donate/?from=${project.slug}`}>Donate</a>
           <ProjectMenu current={project.slug} />
           <a
             href={project.repository}

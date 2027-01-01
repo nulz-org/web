@@ -35,17 +35,17 @@ export interface CryptoAddress {
   qrPayload: string
 }
 
-export const supportPath = '/support/'
-export const supportTitle = 'Support the project · nulz'
+export const supportPath = '/donate/'
+export const supportTitle = 'Donate · nulz'
 export const supportDescription =
-  'Support independent open-source ECU tuning and automotive tools by nulz. One-time donations via US/Worldwide cards, MIR/SBP, or zero-fee direct crypto.'
+  'Support independent ECU tuning and automotive tools by nulz. One-time donations and monthly memberships via US/Worldwide cards, MIR/SBP, or zero-fee crypto.'
 
 export const supportRails: Record<SupportRegion, SupportRail> = {
   global: {
     id: 'global',
     label: 'US / Worldwide',
     methodsSummary: 'USD / EUR · Visa, Mastercard, Apple Pay, PayPal',
-    monthlyPrefix: 'Personal support & dialogue: ',
+    monthlyPrefix: 'Lava.top: ',
     monthly: {
       provider: 'lava',
       label: 'Monthly membership',

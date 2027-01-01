@@ -62,7 +62,7 @@ export function ProjectPage({
               Docs <Icon name="external" size={13} />
             </a>
           )}
-          <a href={`/support/?from=${project.slug}`}>Donate</a>
+          <a href={`/donate/?from=${project.slug}`}>Donate</a>
           <ProjectMenu current={project.slug} surface="studio" />
           <a
             href={project.repository ?? organization}
@@ -118,7 +118,7 @@ export function ProjectPage({
         </main>
         <footer className={styles.footer}>
           <a href={home}>nulz</a>
-          <a href={`/support/?from=${project.slug}`}>Donate</a>
+          <a href={`/donate/?from=${project.slug}`}>Donate</a>
           {project.license && (
             <a href={project.license} target="_blank" rel="noopener noreferrer">
               License

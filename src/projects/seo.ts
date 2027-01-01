@@ -304,13 +304,7 @@ export function supportSeo(
     ogImage: site.ogImage,
     ogImageAlt: site.ogImageAlt,
     themeColor: site.themeColor,
-    keywords: [
-      'support nulz',
-      'donate nulz',
-      'sponsor nulz',
-      'open-source ECU tuning',
-      'nulz studio',
-    ],
+    keywords: ['support nulz', 'donate nulz', 'sponsor nulz', 'ECU tuning', 'nulz studio'],
     canonical: url,
     robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
     jsonLd: {

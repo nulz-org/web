@@ -138,7 +138,7 @@ function buildSitemap() {
   const urls = [
     { loc: `${siteOrigin}/`, changefreq: 'weekly', priority: '1.0' },
     { loc: absoluteUrl('/timeline/'), changefreq: 'weekly', priority: '0.8' },
-    { loc: absoluteUrl('/support/'), changefreq: 'monthly', priority: '0.6' },
+    { loc: absoluteUrl('/donate/'), changefreq: 'monthly', priority: '0.6' },
     ...ssrModule.projects.map(project => ({
       loc: absoluteUrl(`/${project.slug}/`),
       changefreq: project.slug === 'studio' ? 'weekly' : 'monthly',
@@ -178,9 +178,9 @@ await writeFile(
     'src/pages/Timeline.tsx',
   ),
 )
-await mkdir('dist/support', { recursive: true })
+await mkdir('dist/donate', { recursive: true })
 await writeFile(
-  'dist/support/index.html',
+  'dist/donate/index.html',
   renderDocument(
     supportSeo(ssrModule.site, ssrModule.organization),
     ssrModule.renderSupport(),
