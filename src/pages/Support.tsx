@@ -64,6 +64,9 @@ export default function Support() {
   const [copiedId, setCopiedId] = useState<CryptoAddress['id'] | null>(null)
   const [openQrId, setOpenQrId] = useState<CryptoAddress['id'] | null>(null)
   const copyTimerRef = useRef<number | null>(null)
+  const qrTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const qrDialogRef = useRef<HTMLDivElement | null>(null)
+  const qrCloseRef = useRef<HTMLButtonElement | null>(null)
 
   const rails = orderedRails(activeRegion)
 
@@ -86,8 +89,38 @@ export default function Support() {
 
   useEffect(() => {
     if (!openQrId) return
+    qrCloseRef.current?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpenQrId(null)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setOpenQrId(null)
+        return
+      }
+      if (event.key === 'Tab') {
+        const dialog = qrDialogRef.current
+        if (!dialog) return
+        const focusable = Array.from(
+          dialog.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+          ),
+        )
+        if (focusable.length === 0) {
+          event.preventDefault()
+          return
+        }
+        const first = focusable[0]
+        const last = focusable[focusable.length - 1]
+        const active = document.activeElement
+        if (event.shiftKey) {
+          if (active === first || !dialog.contains(active)) {
+            event.preventDefault()
+            last.focus()
+          }
+        } else if (active === last || !dialog.contains(active)) {
+          event.preventDefault()
+          first.focus()
+        }
+      }
     }
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -95,6 +128,8 @@ export default function Support() {
     return () => {
       document.body.style.overflow = prevOverflow
       window.removeEventListener('keydown', onKeyDown)
+      const trigger = qrTriggerRef.current
+      if (trigger?.isConnected) trigger.focus()
     }
   }, [openQrId])
 
@@ -125,8 +160,9 @@ export default function Support() {
     })
   }
 
-  const handleToggleQr = (item: CryptoAddress) => {
+  const handleToggleQr = (item: CryptoAddress, trigger: HTMLButtonElement) => {
     const next = openQrId === item.id ? null : item.id
+    if (next) qrTriggerRef.current = trigger
     setOpenQrId(next)
     if (next) {
       trackEvent('support_crypto_qr', {
@@ -324,7 +360,7 @@ export default function Support() {
                           data-active={qrOpen ? 'true' : undefined}
                           aria-haspopup="dialog"
                           aria-label={`Show ${item.network} QR code`}
-                          onClick={() => handleToggleQr(item)}
+                          onClick={event => handleToggleQr(item, event.currentTarget)}
                         >
                           <Icon name="qr" size={14} />
                           <span>QR</span>
@@ -359,6 +395,7 @@ export default function Support() {
           }}
         >
           <div
+            ref={qrDialogRef}
             className={styles.qrDialog}
             role="dialog"
             aria-modal="true"
@@ -377,6 +414,7 @@ export default function Support() {
                 </div>
               </div>
               <button
+                ref={qrCloseRef}
                 type="button"
                 className={styles.qrClose}
                 aria-label="Close QR dialog"
