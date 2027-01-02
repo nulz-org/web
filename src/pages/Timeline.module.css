@@ -52,16 +52,16 @@
 
 :global(:where(html[data-js='1'])) .scrollDriver,
 .root[data-engine] .scrollDriver {
-  height: 19300px;
+  height: 12900px;
 }
 
 .root[data-touch='1'][data-engine] .scrollDriver {
-  height: 11400px;
+  height: 7400px;
 }
 
 @media (pointer: coarse) {
   :global(:where(html[data-js='1'])) .scrollDriver {
-    height: 11400px;
+    height: 7400px;
   }
 }
 
