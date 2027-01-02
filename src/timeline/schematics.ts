@@ -387,7 +387,7 @@ export function drawStationSchematic(
     s.strokeRect(mx, iy + 2, b2W, 42, sc(175))
     s.text(mx + 4, iy + 7, compactCpu ? 'V850ES' : 'NEC V850ES', sc(240))
     s.text(mx + 4, iy + 19, compactCpu ? '32MHZ SUB' : '32 MHZ SUB', sc(165))
-    s.text(mx + 4, iy + 31, compactCpu ? '31 SLOTS' : '31 RX SLOTS', sc(195))
+    s.text(mx + 4, iy + 31, fitText('31 RX SLOTS', '31 SLOTS', b2W - 6), sc(195))
 
     // UART 230.4k bridge
     s.hline(ix + b1W, mx, iy + 18, sc(175))
@@ -449,22 +449,23 @@ export function drawStationSchematic(
       s.fillRect(rx + 22, by + 2, Math.round((bw2 - 2) * bars[i][1]), 3, sc(i === 0 ? 250 : 195))
       s.text(rx + rw - 17, by, bars[i][2], sc(160))
     }
+    const daysOver1B = timelineData.dailyTokM.filter(m => m >= 1000).length
     footText(
-      '5 WORKERS · 40.5K MSGS · 14 DAYS > 1B TOK',
-      '5 WORKERS · 40.5K MSG · 14D > 1B TOK',
+      `5 WORKERS · 40.5K MSGS · ${daysOver1B} DAYS > 1B TOK`,
+      `5 WORKERS · 40.5K MSG · ${daysOver1B}D > 1B TOK`,
       170,
     )
   } else if (viz === 'oss-catalyst') {
-    // Private CI quota -> public nulz-org open-source release + 1,800 semantic renames
+    // Public nulz-org open-source release + Verify CI + 1,800+ semantic symbols
     const leftW = Math.min(86, Math.floor(iw * 0.3))
     const gap1 = Math.max(10, Math.min(18, Math.floor(iw * 0.06)))
     const midW = Math.min(82, Math.floor(iw * 0.3))
     const compactOss = leftW < 74
     s.strokeRect(ix, iy + 2, leftW, 44, sc(135))
     s.heatRect(ix + 1, iy + 3, leftW - 2, 12, 0.45 * focus)
-    s.text(ix + 4, iy + 6, compactOss ? 'CI CAP' : 'CI CAP HIT', sc(255))
-    s.text(ix + 4, iy + 20, compactOss ? 'PRIV CAP' : 'PRIV QUOTA', sc(175))
-    s.text(ix + 4, iy + 32, 'ISSUE #94', sc(215))
+    s.text(ix + 4, iy + 6, fitText('PRIVATE REPO', 'PRIVATE', leftW - 6), sc(255))
+    s.text(ix + 4, iy + 20, compactOss ? 'SH-2E' : 'SH-2E RE', sc(175))
+    s.text(ix + 4, iy + 32, 'OPEN SRC', sc(215))
 
     const mx = ix + leftW + gap1
     s.hline(ix + leftW, mx, iy + 24, sc(220))
@@ -480,47 +481,12 @@ export function drawStationSchematic(
     const rx = mx + midW + 6
     const rw = iw - (rx - ix)
     const renamed = 1520 + Math.floor((Math.sin(tSec * 1.2) + 1) * 0.5 * 310)
-    s.text(rx, iy + 3, 'RENAMES', sc(235))
+    s.text(rx, iy + 3, 'SYMBOLS', sc(235))
     s.text(rx, iy + 15, `${renamed}+ SYM`, sc(250))
     s.strokeRect(rx, iy + 27, rw - 2, 8, sc(110))
     s.fillRect(rx + 2, iy + 29, Math.round(((rw - 6) * renamed) / 1850), 4, sc(245))
     s.text(rx, iy + 39, 'SEMANTIC', sc(175))
-    footText(
-      'PRIV CI QUOTA -> PUBLIC NULZ-ORG · 1,800+ SYM',
-      'CI QUOTA -> NULZ-ORG · 1,800+ SYM',
-      170,
-    )
-  } else if (viz === 'pld-usb') {
-    // 14-byte surgical PLD object 5 -> USB patch inside 35 MiB APP.BIN + atomic tas.b lock
-    const barW = iw - 2
-    s.strokeRect(ix, iy + 2, barW, 18, sc(110))
-    s.text(ix + 5, iy + 8, 'APP.BIN 35 MIB', sc(185))
-    const spans = [0.42, 0.58, 0.74]
-    const actS = Math.floor(tSec * 2.4) % spans.length
-    for (let i = 0; i < spans.length; i++) {
-      const sx = ix + Math.floor(barW * spans[i])
-      const isH = i === actS
-      if (isH) s.heatRect(sx - 4, iy + 3, 14, 16, 0.85 * focus)
-      s.fillRect(sx, iy + 4, 6, 14, sc(isH ? 255 : 195))
-    }
-    const ly = iy + 27
-    const lw = Math.min(134, Math.floor((iw - 6) * 0.5))
-    s.strokeRect(ix, ly, lw, 24, sc(185))
-    s.text(ix + 4, ly + 4, 'OBJ 5 -> USB /X', sc(245))
-    s.text(ix + 4, ly + 14, 'OBJ 6 DVD GUARD', sc(165))
-
-    const rx = ix + lw + 6
-    const rw = iw - lw - 6
-    s.strokeRect(rx, ly, rw, 24, sc(215))
-    const locked = Math.floor(tSec * 2.0) % 2 === 0
-    if (locked) s.heatRect(rx + 1, ly + 1, rw - 2, 11, 0.45 * focus)
-    s.text(rx + 4, ly + 4, locked ? 'SH4 TAS.B LOCK' : 'MFM1 V5 GUARD', sc(250))
-    s.text(rx + 4, ly + 14, '5 F32 PTR SAFE', sc(180))
-    footText(
-      '13 CHANGED BYTES · NO DVD · NO REBOOT LOOP',
-      '13B PATCH · NO DVD · NO REBOOT LOOP',
-      170,
-    )
+    footText('PUBLIC NULZ-ORG · OPEN CI · 1,800+ SYMBOLS', 'NULZ-ORG · OPEN CI · 1,800+ SYM', 170)
   } else if (viz === 'plugin-host') {
     // Neutral zero-plugin core host + LIFO _ScopedOwnership atomic plugin slots
     const coreW = Math.min(94, Math.floor(iw * 0.34))
@@ -553,138 +519,6 @@ export function drawStationSchematic(
     footText(
       'REGISTER_CORE / UI · LIFO ATOMIC ROLLBACK',
       'REG_CORE / UI · LIFO ATOMIC ROLLBACK',
-      170,
-    )
-  } else if (viz === 'silicon-4l') {
-    // 4-layer SH-2E stack (PR==0x27C4C tail-call jmp @r0) + HCAN mov.w + P0605 March proof + 5AT TCM
-    const layers = ['L4 RI', 'L3 CT', 'L2 LC', 'L1 MS']
-    const actL = Math.floor(tSec * 2.2) % layers.length
-    const lw = Math.min(62, Math.floor(iw * 0.22))
-    for (let i = 0; i < layers.length; i++) {
-      const ly = iy + 1 + i * 12
-      const isH = i === actL
-      s.strokeRect(ix, ly, lw, 10, sc(isH ? 255 : 130))
-      if (isH) s.heatRect(ix + 1, ly + 1, lw - 2, 8, 0.48 * focus)
-      s.text(ix + 5, ly + 2, layers[i], sc(isH ? 255 : 190))
-    }
-    const mx = ix + lw + 6
-    const mw = Math.min(108, Math.floor(iw * 0.44))
-    s.strokeRect(mx, iy + 1, mw, 46, sc(185))
-    s.text(mx + 4, iy + 5, 'TAIL JMP R0', sc(250))
-    s.text(mx + 4, iy + 16, 'PR == 0X27C4C', sc(195))
-    s.text(mx + 4, iy + 27, 'HCAN: 4X MOV.W', sc(220))
-    s.text(mx + 4, iy + 37, 'MARCH SR.I=15', sc(175))
-
-    const rx = mx + mw + 6
-    const rw = iw - (rx - ix)
-    s.strokeRect(rx, iy + 1, rw - 1, 46, sc(155))
-    s.text(rx + 4, iy + 5, '5AT TCM', sc(240))
-    s.text(rx + 4, iy + 16, 'MPC555', sc(190))
-    s.text(rx + 4, iy + 27, 'K-LINE', sc(175))
-    s.text(rx + 4, iy + 37, '115.2K', sc(215))
-    footText(
-      'WARM REINIT · SEC 17.2.1 · 0 P0605 · KWP2K',
-      'WARM REINIT · SEC17.2 · 0 P0605 · KWP',
-      170,
-    )
-  } else if (viz === 'j2534-bridge') {
-    // 64-bit Studio <-> length-prefixed binary stdio RPC <-> 32-bit C J2534 bridge -> DLL + 34 shards
-    const gap = Math.max(10, Math.min(24, Math.floor(iw * 0.08)))
-    const avail = iw - gap * 2 - 2
-    const b1W = Math.floor(avail * 0.32)
-    const b2W = Math.floor(avail * 0.4)
-    const b3W = avail - b1W - b2W
-    const b2X = ix + b1W + gap
-    const b3X = b2X + b2W + gap
-    const cy = iy + 22
-    s.strokeRect(ix, cy - 16, b1W, 34, sc(200))
-    s.text(ix + 4, cy - 11, fitText('STUDIO 64', 'STDO 64', b1W - 8), sc(245))
-    s.text(ix + 4, cy + 2, 'FSL-1.1', sc(175))
-
-    s.strokeRect(b2X, cy - 16, b2W, 34, sc(250))
-    s.heatRect(b2X + 1, cy - 15, b2W - 2, 13, 0.48 * focus)
-    s.text(b2X + 4, cy - 11, fitText('J2534-X86.C', 'J2534-X86', b2W - 8), sc(255))
-    s.text(b2X + 4, cy + 2, fitText('816 LOC RPC', '816L RPC', b2W - 8), sc(200))
-
-    s.strokeRect(b3X, cy - 16, b3W, 34, sc(175))
-    s.text(b3X + 4, cy - 11, '32B DLL', sc(235))
-    s.text(b3X + 4, cy + 2, fitText('WOW6432', 'WOW64', b3W - 8), sc(170))
-
-    s.hline(ix + b1W, b2X, cy - 4, sc(220))
-    s.hline(ix + b1W, b2X, cy + 5, sc(130), 2)
-    s.hline(b2X + b2W, b3X, cy - 4, sc(220))
-    s.hline(b2X + b2W, b3X, cy + 5, sc(130), 2)
-    const p1 = ix + b1W + (((tSec * 30) % Math.max(4, gap - 2)) | 0)
-    const p2 = b2X + b2W + (((tSec * 30 + 9) % Math.max(4, gap - 2)) | 0)
-    s.fillRect(p1, cy - 6, 3, 4, sc(255))
-    s.fillRect(p2, cy - 6, 3, 4, sc(255))
-
-    footText('34 SHARDED-V1 PACKS · 296 SUPERSESSIONS', '34 SHARDED PACKS · 296 SUPERSESSIONS', 170)
-  } else if (viz === 'updater-ndis') {
-    // Two-phase transactional plugin swap + TOCTOU SHA-256 + Advisory Cross-Flash key32 + Win SmNdis
-    const steps = ['STAGE', 'SHA256', 'SWAP', 'COMMIT']
-    const actS = Math.floor(tSec * 2.0) % steps.length
-    const sw = Math.floor((iw - 4) / 4)
-    for (let i = 0; i < steps.length; i++) {
-      const sx = ix + i * sw
-      const isH = i === actS
-      s.strokeRect(sx, iy + 2, sw - 4, 19, sc(isH ? 255 : 135))
-      if (isH) s.heatRect(sx + 1, iy + 3, sw - 6, 17, 0.48 * focus)
-      s.text(sx + 5, iy + 8, steps[i], sc(isH ? 255 : 195))
-    }
-    const ly = iy + 27
-    const lw = Math.min(138, Math.floor((iw - 6) * 0.5))
-    s.strokeRect(ix, ly, lw, 24, sc(195))
-    s.text(ix + 4, ly + 4, 'CROSS-FLASH #40', sc(245))
-    s.text(ix + 4, ly + 14, 'LIVE ECU KEY32', sc(185))
-
-    const rx = ix + lw + 6
-    const rw = iw - lw - 6
-    s.strokeRect(rx, ly, rw, 24, sc(215))
-    s.text(rx + 4, ly + 4, 'WIN SMNDIS OK', sc(245))
-    s.text(rx + 4, ly + 14, '21 SH7059 RT-B', sc(185))
-    footText(
-      'TOCTOU REHASH · ATOMIC ROLLBACK · NO ZADIG',
-      'TOCTOU REHASH · ROLLBACK · NO ZADIG',
-      170,
-    )
-  } else if (viz === 'sh4-abi') {
-    // 35 MiB APP.BIN VMENU 385 KiB cave + 5 Layer 2 plugins + DU Plane 4/5 VSync gate
-    const barW = iw - 2
-    s.strokeRect(ix, iy + 2, barW, 18, sc(90))
-    s.hatchedRect(ix + 2, iy + 4, Math.floor(barW * 0.34), 14, sc(80), 5, 2)
-    s.text(ix + 6, iy + 8, 'STOCK 35M', sc(175))
-    const cx0 = ix + Math.floor(barW * 0.36)
-    const plugins = ['UI', 'LOG', 'ECU', 'MON', 'CP8']
-    const actP = Math.floor(tSec * 2.2) % plugins.length
-    const pw = Math.floor((barW * 0.62) / plugins.length)
-    for (let i = 0; i < plugins.length; i++) {
-      const px = cx0 + i * pw
-      const isH = i === actP
-      s.strokeRect(px, iy + 4, pw - 2, 14, sc(isH ? 255 : 150))
-      if (isH) s.heatRect(px + 1, iy + 5, pw - 4, 12, 0.75 * focus)
-      s.text(px + 4, iy + 8, plugins[i], sc(isH ? 255 : 200))
-    }
-    // Lower: DU Plane 1..5 stack with Planes 4/5 gated off on VSync
-    const py0 = iy + 28
-    const planes = [
-      ['P1 CHROMA', true],
-      ['P2 DIALS', true],
-      ['P3 OSD', true],
-      ['P4 MAP', false],
-      ['P5 NAV', false],
-    ] as const
-    const plW = Math.floor(barW / 5)
-    for (let i = 0; i < planes.length; i++) {
-      const px = ix + i * plW
-      const on = planes[i][1]
-      s.strokeRect(px, py0, plW - 3, 22, sc(on ? 195 : 70))
-      s.text(px + 3, py0 + 3, planes[i][0].slice(0, 6), sc(on ? 235 : 95))
-      s.text(px + 3, py0 + 13, on ? 'ACTIVE' : 'GATED', sc(on ? 175 : 240))
-    }
-    footText(
-      '584 KB RECLAIMED · 0 B GROWTH · VSYNC GATE',
-      '584 KB CAVE · 0B GROWTH · VSYNC GATE',
       170,
     )
   } else if (viz === 'mfd-cp08') {
@@ -733,7 +567,7 @@ export function drawStationSchematic(
       s.fillRect(bx + 2, by + 3, fill, 3, sc(i === 0 ? 255 : 215))
       s.text(bx + bw + 5, by + 1, bars[i][2], sc(230))
     }
-    footText('ATU2 R1W0 FIX · SH7059 RUNTIME B SOLVED', 'ATU2 R1W0 · SH7059 RUNTIME B SOLVED', 165)
+    footText('4 SH-2E SILICON FIXES · SH7059 RUNTIME B', '4 SH-2E FIXES · SH7059 RT-B', 165)
   } else if (viz === 'live-road') {
     // In-vehicle JK08A 0x6FE live tuning writes + 4 KiB NATS EEPROM clone onto JK00D
     const lw = Math.floor(iw * 0.56)
@@ -771,7 +605,7 @@ export function drawStationSchematic(
     const px = wireX1 + (((tSec * 24) % Math.max(4, wireX2 - wireX1 - 2)) | 0)
     s.fillRect(px, boxY + 4, 3, 4, sc(255))
     s.text(rx + 4, iy + 34, '0X8725=01 OK', sc(190))
-    footText('JK08A CAR · 1064/1064 OK · 148.5K · 0 OVR', 'JK08A · 1064/1064 · 148.5K · 0 OVR', 170)
+    footText('JK08A CAR · 1064/1064 · 72B TEL V3 · 176K', 'JK08A · 1064/1064 · TEL V3 · 176K', 170)
   } else if (viz === 'tcm-mpc555') {
     // RE5R05A 5AT longitudinal cutaway + internal Bosch GS19 TCM under live MPC555 RE probe
     const rxW = iw < 252 ? 84 : iw < 284 ? 94 : 102
@@ -1047,22 +881,19 @@ export function drawStationSchematic(
     s.heatRect(rx + 1, iy + 48, fillW, 2, 0.78 * focus)
     s.fillRect(rx + 1, iy + 48, fillW, 2, sc(235))
 
-    footText('RE5R05A 5AT · 35TH LAYOUT · 4118 KB · BDM', 'RE5R05A 5AT · 35TH · 4118 KB · BDM', 170)
-  } else if (viz === 'rolling-rpm' || viz === 'rolling-speed') {
-    const isSpeed = viz === 'rolling-speed'
+    footText('RE5R05A 5AT · 35TH LAYOUT · K-LINE 406S', 'RE5R05A · 35TH · K-LINE 406S', 170)
+  } else if (viz === 'rolling-speed') {
     const scopeW = Math.floor(iw * 0.71)
     const topH = ih - 16
     s.strokeRect(ix, iy, scopeW, topH, sc(75))
     const bandY = iy + Math.floor(topH * 0.28)
-    const bandH = isSpeed ? 8 : 15
+    const bandH = 8
     s.hatchedRect(ix + 1, bandY, scopeW - 2, bandH, sc(78), 6, 1)
     let prevY = bandY + (bandH >> 1)
     for (let px = 2; px < scopeW - 2; px++) {
       const ph = px * 0.14 - tSec * 5.2
       const saw = (((ph / 3.14) % 1) + 1) % 1
-      const val = isSpeed
-        ? Math.sin(ph * 0.7) * 2.0 + Math.sin(ph * 2.3) * 0.9
-        : (saw < 0.72 ? saw / 0.72 : 1 - (saw - 0.72) / 0.28) * (bandH - 2) - (bandH >> 1)
+      const val = Math.sin(ph * 0.7) * 2.0 + Math.sin(ph * 2.3) * 0.9
       const py = (bandY + (bandH >> 1) + val) | 0
       if (px > 2) s.line(ix + px - 1, prevY, ix + px, py, sc(250))
       prevY = py
@@ -1072,181 +903,11 @@ export function drawStationSchematic(
       if (cutting) s.heatRect(ix + px, cutY, 1, 7, 0.72 * focus)
     }
     const rx = ix + scopeW + 7
-    if (isSpeed) {
-      s.text(rx, iy + 2, 'SPEED HOLD', sc(245))
-      s.text(rx, iy + 15, '6X BRESENH', sc(210))
-      s.text(rx, iy + 28, '+0.3 KPH', sc(175))
-      s.text(rx, iy + 41, '0 FUEL CUT', sc(190))
-      s.text(rx, iy + topH + 5, 'DWELL CUT', sc(150))
-    } else {
-      s.text(rx, iy + 2, 'RPM HOLD', sc(245))
-      s.text(rx, iy + 15, 'V1 RETARD', sc(210))
-      s.text(rx, iy + 28, '10.24 MS', sc(175))
-      s.text(rx, iy + 41, '<<5 VS <<4', sc(190))
-      s.text(rx, iy + topH + 5, 'CRUISE LED', sc(150))
-    }
-  } else if (viz === 'code-sweep') {
-    // 4-wave code-layer provenance sweep binding 395 positions to RAM registers
-    const stages: readonly [string, number, string][] = [
-      ['WAVE 0-2', 0.96, 'SM2PRO RIG'],
-      ['WAVE 3A', 0.62, '18 COMP'],
-      ['WAVE 3B', 0.88, '90 MAPS'],
-      ['WAVE 4 ', 0.94, '395 SYNTH'],
-    ]
-    const activeW = Math.floor(tSec * 1.9) % stages.length
-    const barX = ix + 52
-    const barW = iw - 128
-    for (let i = 0; i < stages.length; i++) {
-      const sy = iy + 2 + i * 13
-      const isH = i === activeW
-      s.text(ix + 2, sy + 1, stages[i][0], sc(isH ? 255 : 175))
-      s.strokeRect(barX, sy, barW, 9, sc(isH ? 235 : 95))
-      const fw = Math.round((barW - 4) * stages[i][1])
-      if (isH) s.heatRect(barX + 2, sy + 2, fw, 5, 0.85 * focus)
-      s.fillRect(barX + 2, sy + 3, fw, 3, sc(isH ? 255 : 170))
-      s.text(barX + barW + 6, sy + 1, stages[i][2], sc(isH ? 245 : 155))
-    }
-    s.text(ix + 2, iy + ih - 8, 'CAND -> CODE -> SILICON · MEMGRAPH', sc(170))
-  } else if (viz === 'pin-tracer') {
-    // SH7058 QFP package pinout + live trace to ECU connector + 56 ESM provenance
-    const chipX = ix + 10
-    const chipY = iy + 9
-    const chipW = 44
-    const chipH = 38
-    s.strokeRect(chipX, chipY, chipW, chipH, sc(225))
-    s.text(chipX + 5, chipY + 10, 'SH7058', sc(245))
-    s.text(chipX + 5, chipY + 21, 'QFP256', sc(155))
-    const activePin = Math.floor(tSec * 3.2) % 7
-    for (let p = 0; p < 7; p++) {
-      const py = chipY + 4 + p * 5
-      s.hline(chipX - 5, chipX - 1, py, sc(125))
-      s.hline(chipX + chipW + 1, chipX + chipW + 5, py, sc(p === activePin ? 255 : 125))
-      s.vline(chipX + 7 + p * 5, chipY - 5, chipY - 1, sc(110))
-      s.vline(chipX + 7 + p * 5, chipY + chipH + 1, chipY + chipH + 5, sc(110))
-    }
-    const connX = ix + 88
-    const connW = 56
-    s.strokeRect(connX, iy + 5, connW, 44, sc(175))
-    s.text(connX + 5, iy + 9, 'ECU J1', sc(225))
-    const traceY = chipY + 4 + activePin * 5
-    const dstY = iy + 21 + (activePin % 5) * 5
-    const midX = chipX + chipW + 17
-    s.hline(chipX + chipW + 5, midX, traceY, sc(250))
-    s.vline(midX, traceY, dstY, sc(250))
-    s.hline(midX, connX, dstY, sc(250))
-    const pu = (tSec * 2.5) % 1
-    s.circle(
-      Math.round(chipX + chipW + 6 + (connX - (chipX + chipW + 6)) * pu),
-      dstY,
-      2,
-      sc(255),
-      true,
-    )
-    s.text(connX + 5, iy + 23, `PIN ${String(24 + activePin * 11).padStart(3, '0')}`, sc(245))
-    s.text(connX + 5, iy + 36, 'TRACE OK', sc(175))
-
-    const rx = connX + connW + 12
-    s.text(rx, iy + 3, '56 ESM PDFS', sc(245))
-    s.text(rx, iy + 16, '297 DTCS', sc(200))
-    s.text(rx, iy + 29, 'CONFLICTS', sc(165))
-    s.text(rx, iy + 41, 'PRESERVED', sc(215))
-    s.text(ix + 2, iy + ih - 8, 'PIN TRACER + FIRST ROAD LOG JUL 30', sc(170))
-  } else if (viz === 'map-switch') {
-    // 5-slot Map Switching runtime (M1..M5) + 386 SH-2E instructions
-    const slotW = Math.floor((iw - 86) / 5)
-    const activeSlot = Math.floor(tSec * 1.4) % 5
-    const slotLabels = ['M1', 'M2', 'M3', 'M4', 'M5']
-    const slotNotes = ['STK', '98R', 'ECO', 'VAL', 'LCH']
-    for (let i = 0; i < 5; i++) {
-      const sx = ix + i * slotW
-      const isH = i === activeSlot
-      s.strokeRect(sx, iy + 6, slotW - 4, 42, sc(isH ? 255 : 105))
-      if (isH) s.heatRect(sx + 1, iy + 7, slotW - 6, 40, 0.78 * focus)
-      s.text(sx + 5, iy + 11, slotLabels[i], sc(isH ? 255 : 195))
-      s.text(sx + 5, iy + 24, slotNotes[i], sc(isH ? 245 : 135))
-      s.fillRect(sx + 4, iy + 37, slotW - 12, 4, sc(isH ? 255 : 62))
-    }
-    const rx = ix + 5 * slotW + 6
-    s.text(rx, iy + 4, '386 SH2E', sc(245))
-    s.text(rx, iy + 16, '87/87 PC', sc(215))
-    s.text(rx, iy + 28, `SLOT ${activeSlot + 1}/5`, sc(245))
-    s.text(rx, iy + 40, 'UDP MOD', sc(165))
-    s.text(ix + 2, iy + ih - 8, '5-MAP V1 · GHIDRA PASS · LEGACY UI', sc(170))
-  } else if (viz === 'knock-audit') {
-    // 6-cylinder knock forensics (52 events -> fuel deficit) + 5AT TCM 0x174 gate
-    const chartW = Math.floor(iw * 0.56)
-    const chartH = ih - 14
-    s.strokeRect(ix, iy, chartW, chartH, sc(88))
-    const colW = Math.floor((chartW - 8) / 6)
-    const vals = [0.22, 0.35, 0.48, 0.88, 0.76, 0.42]
-    const hotCyl = Math.floor(tSec * 2.1) % 6
-    for (let c = 0; c < 6; c++) {
-      const cx = ix + 4 + c * colW
-      const amp = vals[c] * (0.82 + 0.18 * Math.sin(tSec * 3.1 + c))
-      const bh = Math.max(4, Math.round((chartH - 15) * amp))
-      const by = iy + chartH - 11 - bh
-      s.heatRect(cx + 1, by, colW - 4, bh, Math.min(1, amp * 1.1) * focus)
-      s.strokeRect(cx + 1, by, colW - 4, bh, sc(c === hotCyl || amp > 0.7 ? 255 : 155))
-      s.text(cx + 4, iy + chartH - 9, `C${c + 1}`, sc(c === hotCyl ? 255 : 165))
-    }
-    const rx = ix + chartW + 8
-    s.text(rx, iy + 2, '69 HOLDS OK', sc(245))
-    s.text(rx, iy + 14, '52 KNOCKS', sc(225))
-    s.text(rx, iy + 26, '-> FUEL DEF', sc(250))
-    s.text(rx, iy + 38, 'TCM 0X174', sc(195))
-    s.text(ix + 2, iy + ih - 8, 'CODE_0000 · 5AT P/N FAIL-CLOSED GATE', sc(170))
-  } else if (viz === 'rom-atlas') {
-    const N = 9
-    const meshW = Math.floor(iw * 0.62)
-    const cx = ix + (meshW >> 1)
-    const cy = iy + Math.floor(ih * 0.66)
-    const rot = Math.sin(tSec * 0.55) * 0.22
-    const cosR = Math.cos(rot)
-    const sinR = Math.sin(rot)
-    const sx = meshW * 0.056
-    const sy = ih * 0.04
-    const proj = (u: number, v: number, z: number) => {
-      const nu = u - (N - 1) / 2
-      const nv = v - (N - 1) / 2
-      const ru = nu * cosR - nv * sinR
-      const rv = nu * sinR + nv * cosR
-      return [Math.round(cx + (ru - rv) * sx), Math.round(cy + (ru + rv) * sy - z * 19)] as const
-    }
-    const surfZ = (u: number, v: number) =>
-      0.2 +
-      0.65 * Math.sin((u / (N - 1)) * 2.5 + 0.4) * (0.45 + 0.55 * (v / (N - 1))) +
-      0.12 * Math.cos((v / (N - 1)) * 4 + tSec * 0.8)
-    const pts: Array<Array<{ p: readonly [number, number]; z: number }>> = []
-    for (let u = 0; u < N; u++) {
-      pts[u] = []
-      for (let v = 0; v < N; v++) {
-        const z = surfZ(u, v)
-        pts[u][v] = { p: proj(u, v, z), z }
-      }
-    }
-    for (let u = 0; u < N; u++) {
-      for (let v = 0; v < N; v++) {
-        const cur = pts[u][v]
-        if (u + 1 < N)
-          s.line(cur.p[0], cur.p[1], pts[u + 1][v].p[0], pts[u + 1][v].p[1], sc(72 + cur.z * 145))
-        if (v + 1 < N)
-          s.line(cur.p[0], cur.p[1], pts[u][v + 1].p[0], pts[u][v + 1].p[1], sc(72 + cur.z * 145))
-        if (cur.z > 0.58) s.heatRect(cur.p[0] - 2, cur.p[1] - 2, 5, 4, cur.z * focus)
-      }
-    }
-    const cu = Math.min(N - 1, Math.max(0, Math.round(4 + Math.cos(tSec * 1.1) * 3)))
-    const cv = Math.min(N - 1, Math.max(0, Math.round(4 + Math.sin(tSec * 0.85) * 3)))
-    const cp = pts[cu][cv]
-    s.diamond(cp.p[0], cp.p[1], 4, sc(255), true)
-
-    const rx = ix + meshW + 8
-    const rpm = 1600 + cu * 650
-    const deg = (8 + cp.z * 22).toFixed(1)
-    s.text(rx, iy + 2, 'Q8 IGN STATE', sc(245))
-    s.text(rx, iy + 16, `RPM  ${rpm}`, sc(200))
-    s.text(rx, iy + 29, `TRQ  0.1 NM`, sc(225))
-    s.text(rx, iy + 42, `IGN  ${deg} DEG`, sc(195))
-    s.text(rx, iy + ih - 8, 'SILICON PROOF', sc(145))
+    s.text(rx, iy + 2, 'SPEED HOLD', sc(245))
+    s.text(rx, iy + 15, '6X BRESENH', sc(210))
+    s.text(rx, iy + 28, '+0.3 KPH', sc(175))
+    s.text(rx, iy + 41, '0 FUEL CUT', sc(190))
+    s.text(rx, iy + topH + 5, 'DWELL CUT', sc(150))
   } else if (viz === 'call-graph') {
     const nodes = [
       { x: 0.12, y: 0.25, lbl: '0X26000' },
@@ -1338,130 +999,6 @@ export function drawStationSchematic(
       '97.66HZ MB26 · 1M FRAMES · 0 DROPS',
       175,
     )
-  } else if (viz === 'can-replay') {
-    // Seekable 234k-snapshot MLG/TRC road replay + 0-100 / 100-200 acceleration timers + kb.match
-    const pw = Math.floor((iw - 6) * 0.62)
-    const rx = ix + pw + 6
-    const rw = iw - pw - 6
-    const plotH = 34
-    s.strokeRect(ix, iy, pw, plotH, sc(100))
-    // Vertical speed gate markers (100 km/h and 200 km/h)
-    const g100X = ix + Math.round(pw * 0.42)
-    const g200X = ix + Math.round(pw * 0.86)
-    s.vline(g100X, iy + 2, iy + plotH - 2, sc(75), 2)
-    s.vline(g200X, iy + 2, iy + plotH - 2, sc(75), 2)
-    // Acceleration speed curve 0 -> 200 km/h with shift dips
-    const uHead = (tSec * 0.32) % 1
-    const headX = ix + 3 + Math.round((pw - 6) * uHead)
-    let prevY = iy + plotH - 4
-    for (let px = 3; px < pw - 3; px++) {
-      const u = (px - 3) / Math.max(1, pw - 7)
-      const curve =
-        Math.pow(u, 0.72) - (u > 0.34 && u < 0.39 ? 0.03 : 0) - (u > 0.68 && u < 0.72 ? 0.02 : 0)
-      const py = Math.round(iy + plotH - 4 - Math.max(0, Math.min(1, curve)) * (plotH - 9))
-      const x = ix + px
-      if (x <= headX) s.heatRect(x, py, 1, iy + plotH - 2 - py, (0.28 + curve * 0.55) * focus)
-      if (px > 3) s.line(x - 1, prevY, x, py, sc(x <= headX ? 255 : 105))
-      prevY = py
-    }
-    // Live scrub playhead cursor
-    s.vline(headX, iy + 1, iy + plotH - 2, sc(255))
-    s.text(ix + 4, iy + 3, 'VSS MLG', sc(180))
-    const kmh = Math.round(Math.pow(uHead, 0.72) * 208)
-    s.text(ix + pw - 34, iy + 3, `${String(kmh).padStart(3, ' ')}K`, sc(245))
-
-    // Bottom seek scrubber bar + snapshot counter
-    const scY = iy + 38
-    s.strokeRect(ix, scY, pw, 12, sc(115))
-    const scrubW = Math.max(20, pw - 60)
-    const knobX = ix + 4 + Math.round(scrubW * uHead)
-    s.hline(ix + 4, ix + 4 + scrubW, scY + 6, sc(110))
-    s.hline(ix + 4, knobX, scY + 6, sc(245))
-    s.fillRect(knobX - 1, scY + 3, 3, 7, sc(255))
-    const snapK = Math.round(uHead * 234)
-    s.text(ix + pw - 52, scY + 3, `${String(snapK).padStart(3, ' ')}K/234`, sc(215))
-
-    // Right: 0-100 / 100-200 timer boxes + transactional kb.match
-    const hit100 = uHead >= 0.42
-    const hit200 = uHead >= 0.86
-    s.strokeRect(rx, iy, rw - 1, 15, sc(hit100 ? 255 : 115))
-    if (hit100) s.heatRect(rx + 1, iy + 1, rw - 3, 13, 0.55 * focus)
-    s.text(rx + 4, iy + 4, fitText('0-100  LOCK', '0-100 OK', rw - 8), sc(hit100 ? 255 : 175))
-
-    s.strokeRect(rx, iy + 18, rw - 1, 15, sc(hit200 ? 255 : 115))
-    if (hit200) s.heatRect(rx + 1, iy + 19, rw - 3, 13, 0.65 * focus)
-    s.text(rx + 4, iy + 22, fitText('100-200 OK', '100-200', rw - 8), sc(hit200 ? 255 : 175))
-
-    s.strokeRect(rx, iy + 36, rw - 1, 14, sc(195))
-    s.text(rx + 4, iy + 39, fitText('KB.MATCH 3M', 'KB.MATCH', rw - 8), sc(225))
-    footText(
-      '234,657 SNAPS · MLG/TRC SEEK · 0-100 / 100-200',
-      '234K SNAPS · MLG/TRC · 0-100/200',
-      170,
-    )
-  } else if (viz.startsWith('logic-')) {
-    const sigs = ['IRQ  ', 'RAMRD', 'MB26 ', '0X174']
-    const rowH = Math.floor((ih - 12) / 4)
-    const tx = ix + 36
-    const tw = iw - 38
-    const gx = tx + Math.floor(tw * 0.38)
-    const gw = Math.floor(tw * 0.24)
-    s.hatchedRect(gx, iy, gw, rowH * 4 - 1, sc(72), 5, 1)
-    for (let r = 0; r < 4; r++) {
-      const yLo = iy + (r + 1) * rowH - 2
-      const yHi = iy + r * rowH + 2
-      s.text(ix + 2, yHi + 1, sigs[r], sc(r === 2 ? 255 : 155))
-      let prevHi = false
-      for (let px = 0; px < tw; px++) {
-        const ph = (px + Math.floor(tSec * 44)) % 52
-        const hi =
-          r === 0
-            ? ph < 9
-            : r === 1
-              ? ph >= 7 && ph < 24
-              : r === 2
-                ? ph >= 13 && ph < 28
-                : ph >= 26 && ph < 43
-        const y = hi ? yHi : yLo
-        s.set(tx + px, y, sc(r === 2 ? 255 : 185))
-        if (px > 0 && hi !== prevHi) s.vline(tx + px, yHi, yLo, sc(r === 2 ? 255 : 185))
-        prevHi = hi
-      }
-    }
-    s.vline(gx, iy, iy + rowH * 4, sc(240))
-    footText('72/72 B PACKED · 51 FIELDS · 0X6F9 WATCH', '72/72B · 51 FIELDS · 0X6F9 WATCH', 175)
-  } else if (viz === 'eeprom-6f1') {
-    const tight = iw < 248
-    const fields = [
-      { l: 'ID', v: '0X6F1', w: tight ? 35 : 40 },
-      { l: 'CMD', v: 'A5', w: tight ? 22 : 25 },
-      { l: 'HZ', v: '98', w: tight ? 20 : 24 },
-      { l: 'NVM', v: 'PING', w: tight ? 30 : 34 },
-      { l: 'CRC', v: '9C', w: tight ? 22 : 25 },
-    ]
-    let fx = ix + 2
-    const fy = iy + 10
-    const actF = Math.floor(tSec * 2.5) % fields.length
-    for (let i = 0; i < fields.length; i++) {
-      const f = fields[i]
-      const isH = i === actF
-      s.strokeRect(fx, fy, f.w, 28, sc(isH ? 255 : 110))
-      if (isH) s.heatRect(fx + 1, fy + 1, f.w - 2, 26, 0.7 * focus)
-      s.text(fx + (tight ? 2 : 3), fy + 4, f.l, sc(isH ? 255 : 135))
-      s.text(fx + (tight ? 2 : 3), fy + 16, f.v, sc(isH ? 255 : 205))
-      fx += f.w + (tight ? 2 : 3)
-    }
-    const ex = fx + (tight ? 8 : 14)
-    const ew = iw - (ex - ix) - 2
-    s.hline(fx, ex, fy + 14, sc(185))
-    const sx = fx + (((tSec * 24) % Math.max(4, ex - fx)) | 0)
-    s.circle(sx, fy + 14, 2, sc(255), true)
-    const bankA = Math.floor(tSec * 1.1) % 2 === 0
-    s.strokeRect(ex, iy + 4, ew, 44, sc(215))
-    s.hatchedRect(ex + 4, iy + 9, ew - 8, 10, sc(115), 5, 2)
-    s.text(ex + 4, iy + 24, bankA ? 'PG 0X0680' : 'PG 0X0700', sc(250))
-    s.text(ex + 4, iy + 36, 'M95320 OK', sc(185))
-    s.text(ix + 2, iy + ih - 8, 'PING-PONG EEPROM · 8 ROMS IN 24H', sc(160))
   } else if (viz === 'kb-graph') {
     const gw = Math.floor(iw * 0.64)
     const gh = ih - 11
@@ -1592,10 +1129,10 @@ export function drawStationSchematic(
     s.text(
       ix + 2,
       iy + ih - 18,
-      fitText('GS-USB V0.1 · SM2 V0.1 · TELEMETRY V0.1', 'GS-USB · SM2 · TELEMETRY V0.1'),
+      fitText('NULZ-GSUSB · NULZ-SM2 · NULZ-TELEMETRY', 'GSUSB · SM2 · TELEMETRY'),
       sc(195),
     )
-    s.text(ix + 2, iy + ih - 8, '8.2X HW ISO-TP · N_CS/N_BR · PYUSB', sc(145))
+    s.text(ix + 2, iy + ih - 8, '8.2X HW ISO-TP · CROSS-PLATFORM PYUSB', sc(145))
   } else if (viz === 'studio-dash') {
     const mapW = 104
     const mapH = ih - 11
@@ -1694,103 +1231,37 @@ export function drawStationSchematic(
     s.text(c3X + 4, iy + 30, 'CAN BUS', sc(205))
     s.text(c3X + 4, iy + 40, fitText('CONFIRM', 'SAFE', c3W - 8), sc(165))
     footText(
-      '45 MCP TOOLS · 6 AI CLIS · CANTXGATE FAIL-CLOSED',
-      '45 MCP · 6 AI CLIS · CANTXGATE',
-      175,
-    )
-  } else if (viz === 'studio-univ') {
-    // Virtual Road Dyno (SAE/DIN HP & NM curves) + Multi-ROM Compare diff + .dbc / Subaru SSM2
-    const dw = Math.floor((iw - 6) * 0.56)
-    const rx = ix + dw + 6
-    const rw = iw - dw - 6
-
-    // Left: Virtual Road Dyno chart
-    s.strokeRect(ix, iy, dw, 50, sc(120))
-    s.text(ix + 4, iy + 3, fitText('ROAD DYNO SAE', 'ROAD DYNO', dw - 8), sc(245))
-    s.text(ix + dw - 34, iy + 3, 'HP/NM', sc(175))
-    const uCur = (tSec * 0.42) % 1
-    const curX = ix + 4 + Math.round((dw - 9) * uCur)
-    let pTrq = iy + 44
-    let pHp = iy + 46
-    for (let px = 4; px < dw - 4; px++) {
-      const u = (px - 4) / Math.max(1, dw - 9)
-      const trq = 0.25 + 0.58 * Math.sin(Math.pow(u, 0.7) * Math.PI * 0.88)
-      const hp = Math.min(0.96, trq * (0.28 + u * 0.96))
-      const yT = Math.round(iy + 46 - trq * 31)
-      const yH = Math.round(iy + 46 - hp * 31)
-      const x = ix + px
-      if (x <= curX)
-        s.heatRect(
-          x,
-          Math.min(yT, yH),
-          1,
-          Math.max(2, iy + 47 - Math.min(yT, yH)),
-          (0.25 + hp * 0.55) * focus,
-        )
-      if (px > 4) {
-        s.line(x - 1, pTrq, x, yT, sc(185))
-        s.line(x - 1, pHp, x, yH, sc(255))
-      }
-      pTrq = yT
-      pHp = yH
-    }
-    s.vline(curX, iy + 12, iy + 47, sc(230), 2)
-
-    // Right top: Multi-ROM Compare A vs B grid with live DIFF cells
-    s.strokeRect(rx, iy, rw - 1, 33, sc(165))
-    s.text(rx + 4, iy + 3, fitText('ROM A <> ROM B', 'ROM A<>B', rw - 8), sc(235))
-    const halfW = Math.floor((rw - 12) / 2)
-    const cW = Math.max(7, Math.floor(halfW / 4))
-    const actD = Math.floor(tSec * 2.2) % 3
-    const diffs = [
-      [1, 1],
-      [2, 0],
-      [3, 1],
-    ] as const
-    for (let side = 0; side < 2; side++) {
-      const gx = rx + 4 + side * (halfW + 4)
-      for (let r = 0; r < 2; r++) {
-        for (let c = 0; c < 4; c++) {
-          const cx = gx + c * cW
-          const cy = iy + 13 + r * 9
-          const dIdx = diffs.findIndex(([dc, dr]) => dc === c && dr === r)
-          const isD = dIdx >= 0
-          const isH = dIdx === actD
-          s.strokeRect(cx, cy, cW - 1, 8, sc(isH ? 255 : isD ? 210 : 80))
-          if (isD) s.heatRect(cx + 1, cy + 1, cW - 3, 6, (isH ? 0.9 : 0.45) * focus)
-        }
-      }
-    }
-
-    // Right bottom: .DBC + Subaru SSM2 badges
-    const bW = Math.floor((rw - 4) / 2)
-    s.strokeRect(rx, iy + 36, bW, 14, sc(195))
-    s.text(rx + 4, iy + 39, '.DBC', sc(240))
-    s.strokeRect(rx + bW + 3, iy + 36, rw - bW - 4, 14, sc(215))
-    s.heatRect(rx + bW + 4, iy + 37, rw - bW - 6, 12, 0.35 * focus)
-    s.text(rx + bW + 7, iy + 39, 'SSM2', sc(250))
-    footText(
-      'ROAD DYNO SAE/DIN · MULTI-ROM · .DBC + SSM2',
-      'DYNO SAE/DIN · MULTI-ROM · DBC+SSM2',
+      '45+ MCP TOOLS · 6 AI CLIS · CANTXGATE FAIL-CLOSED',
+      '45+ MCP · 6 AI CLIS · CANTXGATE',
       175,
     )
   } else if (viz === 'studio-sdk') {
-    // Plugin SDK v1.0 -> PyPI OIDC (13s) -> 21 RCs in 7d + C-Mock 32b J2534 & 1,147 E2E tests
+    // Production Studio: Windows J2534/Scanmatik + MIT Plugin SDK + Advisory Cross-Flash & Virtual-ECU E2E
     const gap = Math.max(8, Math.min(14, Math.floor(iw * 0.045)))
     const sw = Math.floor((iw - gap * 2 - 2) / 3)
     const steps: readonly [string, string][] = [
-      ['SDK V1.0', 'MIT 0-QT'],
-      ['OIDC 13S', '3 PYPI'],
-      ['21 RCS', 'IN 7 D'],
+      ['WIN J2534', 'NO ZADIG'],
+      ['MIT SDK', 'ZERO-QT'],
+      ['X-FLASH', 'SHA-256'],
     ]
     const actS = Math.floor(tSec * 1.9) % 3
     for (let i = 0; i < 3; i++) {
       const sx = ix + i * (sw + gap)
       const isH = i === actS
       s.strokeRect(sx, iy, sw, 22, sc(isH ? 255 : 155))
-      if (isH) s.heatRect(sx + 1, iy + 1, sw - 2, 20, 0.48 * focus)
-      s.text(sx + 4, iy + 3, steps[i][0], sc(isH ? 255 : 225))
-      s.text(sx + 4, iy + 13, steps[i][1], sc(isH ? 245 : 165))
+      if (isH) s.heatRect(sx + 1, iy + 1, sw - 2, 20, 0.44 * focus)
+      s.text(
+        sx + 4,
+        iy + 3,
+        fitText(steps[i][0], steps[i][0].slice(0, 8), sw - 8),
+        sc(isH ? 255 : 225),
+      )
+      s.text(
+        sx + 4,
+        iy + 13,
+        fitText(steps[i][1], steps[i][1].slice(0, 8), sw - 8),
+        sc(isH ? 245 : 165),
+      )
       if (i < 2) {
         const x1 = sx + sw
         const x2 = x1 + gap
@@ -1800,7 +1271,7 @@ export function drawStationSchematic(
       }
     }
 
-    // Bottom: Virtual ECU C-Mock harness + 1,147 tests / 24 Docker SSIM baselines
+    // Bottom: Virtual ECU C-Mock harness + E2E / 24 Docker SSIM baselines
     const lw = Math.floor((iw - 6) * 0.46)
     const rx = ix + lw + 6
     const rw = iw - lw - 6
@@ -1810,73 +1281,321 @@ export function drawStationSchematic(
 
     s.strokeRect(rx, iy + 27, rw - 1, 23, sc(225))
     const pulse = (Math.sin(tSec * 2.5) + 1) * 0.5
-    s.text(rx + 4, iy + 30, fitText('1,147 TESTS · 24 SSIM', '1147 TST 24SSIM', rw - 8), sc(250))
+    s.text(rx + 4, iy + 30, fitText('E2E · 24 DOCKER SSIM', 'E2E · 24 SSIM', rw - 8), sc(250))
     const barW = rw - 9
     const fw = Math.round((barW - 2) * (0.9 + 0.1 * pulse))
     s.strokeRect(rx + 4, iy + 40, barW, 6, sc(115))
     s.heatRect(rx + 5, iy + 41, fw, 4, 0.8 * focus)
     s.fillRect(rx + 5, iy + 42, fw, 2, sc(255))
+    footText('WIN J2534/SM2 · MIT SDK · VIRTUAL-ECU E2E', 'J2534/SM2 · MIT SDK · VIRT-ECU E2E', 175)
+  } else if (viz === 'patch-pack') {
+    // Layer-0 SH-2E ELF relocator -> live Flash cutaway (N-window pack + VQBH v2 rollback) -> dual SH7058/SH7059 QFP silicon
+    const c1W = iw < 248 ? 28 : 32
+    const wire1W = Math.max(14, Math.min(22, Math.floor(iw * 0.075)))
+    const wire2W = Math.max(10, Math.min(16, Math.floor(iw * 0.052)))
+    const c3W = Math.max(66, Math.min(82, Math.floor(iw * 0.285)))
+    const c2X = ix + c1W + wire1W
+    const c2W = iw - c1W - wire1W - wire2W - c3W
+    const c3X = c2X + c2W + wire2W
+
+    const cycle = tSec % 5.2
+    const inPack = cycle < 2.4
+    const inDeploy = cycle >= 2.4 && cycle < 3.6
+    const inUndo = cycle >= 3.6
+    const packIdx = inPack ? Math.min(2, Math.floor(cycle / 0.8)) : -1
+    const packFrac = inPack ? (cycle % 0.8) / 0.8 : 0
+    const undoFrac = inUndo ? (cycle - 3.6) / 1.6 : 0
+    const deployFrac = inDeploy ? (cycle - 2.4) / 1.2 : 0
+
+    // Left: 3 relocatable SH-2E ELF payload capsules (MS, TEL, LT) with lead pins
+    const mods = ['MS', 'TEL', 'LT']
+    const modYs = [iy + 2, iy + 19, iy + 36]
+    const modLoaded = [false, false, false]
+    for (let i = 0; i < 3; i++) {
+      if (inPack) modLoaded[i] = i < packIdx || (i === packIdx && packFrac > 0.72)
+      else if (inDeploy) modLoaded[i] = true
+      else modLoaded[i] = i < 2 - Math.floor(undoFrac * 3)
+    }
+
+    for (let i = 0; i < 3; i++) {
+      const my = modYs[i]
+      const active = i === packIdx
+      const bx = ix + 2
+      const bw = c1W - 2
+      // Left IC stub pins
+      s.hline(ix, ix + 1, my + 4, sc(active ? 255 : 135))
+      s.hline(ix, ix + 1, my + 8, sc(active ? 255 : 135))
+      s.strokeRect(bx, my, bw, 13, sc(active ? 255 : modLoaded[i] ? 205 : 135))
+      if (active) s.heatRect(bx + 1, my + 1, bw - 2, 11, 0.7 * focus)
+      else if (modLoaded[i]) s.heatRect(bx + 1, my + 1, bw - 2, 11, 0.25 * focus)
+      const lbl = mods[i]
+      s.text(bx + ((bw - s.textWidth(lbl)) >> 1), my + 3, lbl, sc(active ? 255 : 225))
+    }
+
+    // Relocation linker bus wires from ELF capsules into the Flash ROM cutaway
+    const winGap = 3
+    const winW = Math.floor((c2W - 8 - winGap * 2) / 3)
+    const winX0 = c2X + Math.max(4, (c2W - (winW * 3 + winGap * 2)) >> 1)
+    const winY = iy + 18
+    const winH = 16
+    const busX1 = ix + c1W
+    const busX2 = c2X
+    for (let i = 0; i < 3; i++) {
+      const sy = modYs[i] + 6
+      const dy = winY + 4 + i * 4
+      const elbowX = busX1 + 4 + i * Math.max(3, Math.floor((wire1W - 8) / 3))
+      const lit = i === packIdx || modLoaded[i]
+      const col = sc(i === packIdx ? 245 : lit ? 165 : 85)
+      s.hline(busX1, elbowX, sy, col)
+      s.vline(elbowX, Math.min(sy, dy), Math.max(sy, dy), col)
+      s.hline(elbowX, busX2, dy, col)
+      if (i === packIdx && packFrac <= 0.78) {
+        const u = packFrac / 0.78
+        const s1 = elbowX - busX1
+        const s2 = Math.abs(dy - sy)
+        const s3 = busX2 - elbowX
+        const dist = u * Math.max(1, s1 + s2 + s3)
+        let px: number
+        let py = sy
+        if (dist < s1) {
+          px = Math.round(busX1 + dist)
+        } else if (dist < s1 + s2) {
+          px = elbowX
+          py = Math.round(sy + (dy >= sy ? 1 : -1) * (dist - s1))
+        } else {
+          px = Math.round(elbowX + (dist - s1 - s2))
+          py = dy
+        }
+        s.fillRect(px - 1, py - 1, 3, 3, sc(255))
+      }
+    }
+
+    // Center: Cutaway ROM Flash memory map (Stock hooks + 3 relocatable N-windows + VQBH v2 rollback ring)
+    s.strokeRect(c2X, iy, c2W, 50, sc(inDeploy ? 255 : inUndo ? 235 : 190))
+    const hdrL = c2W >= 118 ? 'ROM FLASH' : 'FLASH'
+    const hdrR = inUndo ? '<-UNDO' : inDeploy ? 'CRC OK' : 'PACK'
+    s.text(c2X + 4, iy + 2, hdrL, sc(235))
+    s.text(c2X + c2W - 4 - s.textWidth(hdrR), iy + 2, hdrR, sc(inUndo || inDeploy ? 255 : 195))
+
+    // Stock ROM code strip with live BRA hook sites above each window
+    const hookY = iy + 11
+    s.hatchedRect(c2X + 3, hookY, c2W - 6, 4, sc(78), 4, 1)
+    s.hline(c2X + 3, c2X + c2W - 4, hookY, sc(115))
+    s.hline(c2X + 3, c2X + c2W - 4, hookY + 4, sc(115))
+
+    // 3 relocatable Flash windows with SH-2E opcode bars and hook branches
+    const winTags = ['MS', 'TL', 'LT']
+    const opLens: readonly (readonly [number, number])[] = [
+      [0.78, 0.55],
+      [0.64, 0.84],
+      [0.82, 0.62],
+    ]
+    for (let i = 0; i < 3; i++) {
+      const wx = winX0 + i * (winW + winGap)
+      const cx = wx + (winW >> 1)
+      const loaded = modLoaded[i]
+      if (loaded) {
+        // Active BRA hook jump from stock strip into relocated window
+        s.fillRect(cx - 1, hookY + 1, 3, 3, sc(255))
+        s.vline(cx, hookY + 4, winY, sc(235))
+        s.strokeRect(wx, winY, winW, winH, sc(inDeploy ? 255 : 225))
+        s.heatRect(wx + 1, winY + 1, winW - 2, winH - 2, (inDeploy ? 0.46 : 0.34) * focus)
+        const tag = winTags[i]
+        s.text(wx + ((winW - s.textWidth(tag)) >> 1), winY + 2, tag, sc(255))
+        // Pixel SH-2E machine-code bars inside the allocated window
+        const barMax = Math.max(4, winW - 6)
+        const b1 = Math.max(3, Math.round(barMax * opLens[i][0]))
+        const b2 = Math.max(3, Math.round(barMax * opLens[i][1]))
+        s.hline(wx + 3, wx + 3 + b1, winY + 11, sc(245))
+        s.hline(wx + 3, wx + 3 + b2, winY + 13, sc(185))
+      } else {
+        s.strokeRect(wx, winY, winW, winH, sc(92))
+        s.hatchedRect(wx + 2, winY + 2, winW - 4, winH - 4, sc(58), 4, 1)
+      }
+    }
+
+    // Bottom VQBH v2 stockless rollback footer block + animated rollback arc
+    const vY = iy + 37
+    const vH = 11
+    s.strokeRect(c2X + 3, vY, c2W - 6, vH, sc(inUndo || inDeploy ? 255 : 155))
+    if (inUndo) s.heatRect(c2X + 4, vY + 1, c2W - 8, vH - 2, 0.42 * focus)
+    else if (inDeploy) s.heatRect(c2X + 4, vY + 1, c2W - 8, vH - 2, 0.36 * focus)
+    const vqLbl = inUndo
+      ? fitText('<- VQBH2 UNDO', '<- UNDO OK', c2W - 12)
+      : inDeploy
+        ? fitText('VQBH2 CRC OK', 'VQBH2 OK', c2W - 12)
+        : fitText('VQBH2 N-WIN', 'VQBH2', c2W - 12)
+    s.text(
+      c2X + ((c2W - s.textWidth(vqLbl)) >> 1),
+      vY + 2,
+      vqLbl,
+      sc(inUndo || inDeploy ? 255 : 210),
+    )
+    if (inUndo) {
+      // Animated rollback pulse climbing left edge from VQBH2 up to stock hook strip
+      const rxLine = c2X + 2
+      s.vline(rxLine, hookY + 2, vY + 4, sc(215))
+      const ryDot = Math.round(vY + 4 - ((undoFrac * 2) % 1) * (vY - hookY + 2))
+      s.fillRect(rxLine - 1, ryDot - 1, 3, 3, sc(255))
+    }
+
+    // Y-fork deploy bus from Flash cutaway to dual QFP microcontrollers (SH7058 + SH7059)
+    const fX0 = c2X + c2W
+    const fMid = fX0 + (wire2W >> 1)
+    const fX1 = c3X
+    const q1MidY = iy + 12
+    const q2MidY = iy + 38
+    const busC = sc(inDeploy ? 245 : 135)
+    s.hline(fX0, fMid, iy + 25, busC)
+    s.vline(fMid, q1MidY, q2MidY, busC)
+    s.hline(fMid, fX1, q1MidY, busC)
+    s.hline(fMid, fX1, q2MidY, busC)
+    if (inDeploy) {
+      const u = (deployFrac * 1.5) % 1
+      const segA = fMid - fX0
+      const segB = iy + 25 - q1MidY
+      const segC = fX1 - fMid
+      const d = u * (segA + segB + segC)
+      if (d < segA) {
+        s.fillRect(Math.round(fX0 + d) - 1, iy + 24, 3, 3, sc(255))
+      } else if (d < segA + segB) {
+        const dy = Math.round(d - segA)
+        s.fillRect(fMid - 1, iy + 25 - dy - 1, 3, 3, sc(255))
+        s.fillRect(fMid - 1, iy + 25 + dy - 1, 3, 3, sc(255))
+      } else {
+        const dx = Math.round(d - segA - segB)
+        s.fillRect(fMid + dx - 1, q1MidY - 1, 3, 3, sc(255))
+        s.fillRect(fMid + dx - 1, q2MidY - 1, 3, 3, sc(255))
+      }
+    }
+
+    // Right: Dual Renesas QFP microcontrollers with peripheral gull-wing leads & live 17/16-layout die cells
+    const chips: readonly { readonly y: number; readonly lbl: string; readonly count: number }[] = [
+      { y: iy + 2, lbl: '7058 X17', count: 17 },
+      { y: iy + 28, lbl: '7059 X16', count: 16 },
+    ]
+    const bodyX = c3X + 2
+    const bodyW = c3W - 4
+    const bodyH = 20
+    const pinStep = Math.max(6, Math.floor((bodyW - 10) / 7))
+    for (let ci = 0; ci < chips.length; ci++) {
+      const ch = chips[ci]
+      const cy = ch.y
+      // Top & bottom QFP leads
+      for (let px = bodyX + 5; px <= bodyX + bodyW - 6; px += pinStep) {
+        s.vline(px, cy - 2, cy - 1, sc(inDeploy ? 225 : 135))
+        s.vline(px, cy + bodyH, cy + bodyH + 1, sc(inDeploy ? 225 : 135))
+      }
+      // Left & right QFP leads
+      for (let py = cy + 4; py <= cy + bodyH - 5; py += 5) {
+        s.hline(c3X, c3X + 1, py, sc(inDeploy ? 225 : 135))
+        s.hline(c3X + c3W - 2, c3X + c3W - 1, py, sc(inDeploy ? 225 : 135))
+      }
+      // QFP package outline + Pin-1 chamfer dot
+      s.strokeRect(bodyX, cy, bodyW, bodyH, sc(inDeploy ? 255 : 185))
+      s.fillRect(bodyX + 2, cy + 2, 2, 2, sc(245))
+      s.text(bodyX + 6, cy + 3, ch.lbl, sc(inDeploy ? 255 : 230))
+
+      // Live silicon die array: 1 pixel cell per verified layout (17 SH7058 + 16 SH7059 = 33)
+      const cellW = 2
+      const cellStep = 3
+      const rowW = ch.count * cellStep - 1
+      const dieX0 = bodyX + Math.max(3, (bodyW - rowW) >> 1)
+      const dieY = cy + 13
+      const waveIdx = Math.floor(tSec * (inDeploy ? 18 : 6.5) + ci * 7) % ch.count
+      for (let k = 0; k < ch.count; k++) {
+        const kx = dieX0 + k * cellStep
+        if (kx + cellW > bodyX + bodyW - 2) break
+        const isHead = k === waveIdx
+        const lit =
+          inDeploy || (!inUndo && k <= waveIdx) || (inUndo && k > Math.floor(undoFrac * ch.count))
+        if (isHead) {
+          s.fillRect(kx, dieY, cellW, 4, sc(255))
+        } else if (lit) {
+          s.heatRect(kx, dieY, cellW, 4, (ci === 1 ? 0.78 : 0.56) * focus)
+        } else {
+          s.fillRect(kx, dieY + 1, cellW, 2, sc(68))
+        }
+      }
+    }
+
     footText(
-      'MIT SDK V1.0 · PYPI OIDC 13S · 1,147 E2E TESTS',
-      'SDK V1.0 · OIDC 13S · 1,147 TESTS',
+      'LAYER-0 SH-2E · VQBH V2 UNDO · 33 LAYOUTS · V1.25',
+      'L0 SH-2E · VQBH2 · 33 LAY · V1.25',
       175,
     )
-  } else if (viz === 'studio-v11') {
-    // 3-panel release: 15 Semantic DTC groups + SQLite WAL Bisection + 08IT 372 B DFED / Cold-boot
-    const gap = 5
-    const cw = Math.floor((iw - gap * 2 - 1) / 3)
-    const c2X = ix + cw + gap
-    const c3X = c2X + cw + gap
-    const c3W = iw - (c3X - ix) - 1
-
-    // Panel 1: 15 Semantic DTC Groups (5x3 matrix)
-    s.strokeRect(ix, iy, cw, 50, sc(175))
-    s.text(ix + 4, iy + 3, fitText('15 DTC GRP', '15 DTC', cw - 8), sc(245))
-    const actDtc = Math.floor(tSec * 4.2) % 15
-    const cellW = Math.max(9, Math.floor((cw - 10) / 5))
-    for (let i = 0; i < 15; i++) {
-      const col = i % 5
-      const row = (i / 5) | 0
-      const dx = ix + 5 + col * cellW
-      const dy = iy + 13 + row * 9
-      const isH = i === actDtc
-      s.strokeRect(dx, dy, cellW - 2, 7, sc(isH ? 255 : 115))
-      if (isH) s.heatRect(dx + 1, dy + 1, cellW - 4, 5, 0.88 * focus)
-      else if (i < actDtc) s.fillRect(dx + 2, dy + 2, cellW - 6, 3, sc(145))
+  } else if (viz === 'rom-builder') {
+    // 3-step Custom ROM Builder wizard + stacked Flash/RAM window budget bars + API 1.6 / SM2 v0.2.1 / rc.30
+    const gap = 8
+    const sw = Math.floor((iw - gap * 2 - 1) / 3)
+    const wideSteps = ['1 ROM', '2 BUDGET', '3 BUILD']
+    const narrowSteps = ['1 ROM', '2 BDG', '3 BLD']
+    const actS = Math.floor(tSec * 1.4) % 3
+    for (let i = 0; i < 3; i++) {
+      const sx = ix + i * (sw + gap)
+      const isH = i === actS
+      s.strokeRect(sx, iy, sw, 13, sc(isH ? 255 : 135))
+      if (isH) s.heatRect(sx + 1, iy + 1, sw - 2, 11, 0.52 * focus)
+      const lbl = fitText(wideSteps[i], narrowSteps[i], sw - 6)
+      s.text(sx + Math.max(3, (sw - s.textWidth(lbl)) >> 1), iy + 3, lbl, sc(isH ? 255 : 195))
+      if (i < 2) {
+        s.hline(sx + sw, sx + sw + gap, iy + 6, sc(175))
+        const px = sx + sw + (((tSec * 18 + i * 3) % Math.max(2, gap - 2)) | 0)
+        s.fillRect(px, iy + 5, 2, 3, sc(255))
+      }
     }
-    s.text(ix + 4, iy + 41, fitText('34 LAY · 187R', '34 LAYERS', cw - 8), sc(185))
 
-    // Panel 2: SQLite WAL offline spool with poison-pill batch bisection
-    s.strokeRect(c2X, iy, cw, 50, sc(195))
-    s.text(c2X + 4, iy + 3, fitText('WAL BISECT', 'WAL SPOOL', cw - 8), sc(245))
-    const phase = Math.floor(tSec * 1.5) % 3
-    const bw = cw - 10
-    const half = Math.floor((bw - 3) / 2)
-    // Top full batch
-    s.strokeRect(c2X + 5, iy + 13, bw, 8, sc(phase === 0 ? 255 : 130))
-    if (phase === 0) s.heatRect(c2X + 6, iy + 14, bw - 2, 6, 0.6 * focus)
-    // Middle bisected pair (left OK, right poison-pill isolated)
-    s.strokeRect(c2X + 5, iy + 24, half, 8, sc(phase === 1 ? 255 : 145))
-    s.hatchedRect(c2X + 5 + half + 3, iy + 24, bw - half - 3, 8, sc(phase >= 1 ? 235 : 95), 4, 2)
-    // Bottom clean commit
-    s.strokeRect(c2X + 5, iy + 34, half, 5, sc(phase === 2 ? 255 : 120))
-    if (phase === 2) s.fillRect(c2X + 6, iy + 35, half - 2, 3, sc(250))
-    s.text(c2X + 4, iy + 41, phase === 2 ? 'COMMIT OK' : 'ISOLATE', sc(200))
+    const by0 = iy + 17
+    const bh = 33
+    const lw = Math.floor((iw - 6) * 0.58)
+    const rx = ix + lw + 6
+    const rw = iw - lw - 6
 
-    // Panel 3: 08IT 372 B DFED USB feeder + FAT32 BOT cold-boot
-    s.strokeRect(c3X, iy, c3W, 50, sc(205))
-    s.text(c3X + 4, iy + 3, fitText('08IT DFED', 'DFED 372B', c3W - 8), sc(250))
-    s.text(c3X + 4, iy + 13, '372B PIC', sc(190))
-    // Animated USB feeder packet rail
-    const railY = iy + 25
-    s.hline(c3X + 4, c3X + c3W - 5, railY, sc(135))
-    const px = c3X + 5 + (((tSec * 28) % Math.max(6, c3W - 14)) | 0)
-    s.fillRect(px, railY - 2, 4, 5, sc(255))
-    s.text(c3X + 4, iy + 31, 'FAT32 BOT', sc(220))
-    s.text(c3X + 4, iy + 41, 'NOR DUMP', sc(175))
+    // Left: Stacked Flash & RAM window budget bars (Studio StackedWindowBar)
+    s.strokeRect(ix, by0, lw, bh, sc(175))
+    const barX = ix + 32
+    const barW = Math.max(24, lw - 36)
+    const pulse = 0.88 + 0.12 * Math.sin(tSec * 2.8)
+
+    // Flash bar: MS + TEL + LT + hatched EXCL guard
+    s.text(ix + 4, by0 + 5, 'FLSH', sc(220))
+    s.strokeRect(barX, by0 + 4, barW, 9, sc(115))
+    const wMs = Math.round((barW - 4) * 0.28)
+    const wTel = Math.round((barW - 4) * 0.2)
+    const wLt = Math.round((barW - 4) * 0.18 * pulse)
+    const wEx = Math.round((barW - 4) * 0.16)
+    s.fillRect(barX + 2, by0 + 6, wMs, 5, sc(200))
+    s.heatRect(barX + 2 + wMs + 1, by0 + 6, wTel, 5, 0.72 * focus)
+    s.fillRect(barX + 2 + wMs + wTel + 2, by0 + 6, wLt, 5, sc(255))
+    s.hatchedRect(barX + barW - wEx - 2, by0 + 6, wEx, 5, sc(150), 4, 1)
+
+    // RAM bar: VARS + dynamic 16K pool
+    s.text(ix + 4, by0 + 20, 'RAM', sc(220))
+    s.strokeRect(barX, by0 + 19, barW, 9, sc(115))
+    const wVar = Math.round((barW - 4) * 0.24)
+    const wPool = Math.round((barW - 4) * 0.54 * pulse)
+    s.fillRect(barX + 2, by0 + 21, wVar, 5, sc(175))
+    s.heatRect(barX + 2 + wVar + 1, by0 + 21, wPool, 5, 0.85 * focus)
+    s.fillRect(barX + 2 + wVar + 1, by0 + 22, wPool, 3, sc(245))
+
+    // Right: API 1.6 + nulz-sm2 v0.2.1 + verified test suite total
+    s.strokeRect(rx, by0, rw - 1, bh, sc(215))
+    s.text(rx + 4, by0 + 3, fitText('API 1.6 · RC.30', 'API1.6 RC30', rw - 8), sc(255))
+    s.text(rx + 4, by0 + 13, fitText('SM2 V0.2.1 OK', 'SM2 V0.2.1', rw - 8), sc(205))
+    s.text(
+      rx + 4,
+      by0 + 23,
+      fitText(
+        `${timelineData.stats.studioTests.toLocaleString('en-US')} TESTS`,
+        `${timelineData.stats.studioTests} TST`,
+        rw - 8,
+      ),
+      sc(235),
+    )
+
     footText(
-      '34 LAYOUTS · 15 DTC GRP · WAL BISECT · 372B DFED',
-      '34 LAY · 15 DTC · WAL · 372B DFED',
+      'CUSTOM ROM BUILDER · API 1.6 · SM2 V0.2.1 · RC.30',
+      'ROM BUILDER · API 1.6 · SM2 0.2.1',
       175,
     )
   } else if (viz === 'web-topo') {

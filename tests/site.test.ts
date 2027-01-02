@@ -96,7 +96,7 @@ test('timeline renders in SSR without browser globals and exposes expected modes
   )
   assertLinkTargets(html)
   assert.doesNotMatch(html, /[\u0400-\u04ff]/, 'timeline page must be strictly English')
-  assert.ok(timelineData.events.length >= 35)
+  assert.ok(timelineData.events.length >= 24)
   assert.ok(timelineData.totals.tokensTotal > 50_000_000_000)
   const meta = timelineSeo(site, organization)
   assert.equal(meta.canonical, absoluteUrl('/timeline/'))
@@ -138,22 +138,44 @@ test('timeline dataset satisfies date, commit, token, and link invariants', () =
   }
   assert.equal(sumTracks, timelineData.totals.commits)
 
-  const eventIds = new Set<string>()
+  const eventById = new Map<string, (typeof events)[number]>()
   let prevDayFloat = -1
   for (const ev of events) {
-    assert.ok(!eventIds.has(ev.id), `duplicate event id ${ev.id}`)
-    eventIds.add(ev.id)
+    assert.ok(!eventById.has(ev.id), `duplicate event id ${ev.id}`)
+    eventById.set(ev.id, ev)
     assert.ok(ev.dayFloat > prevDayFloat, `events must be strictly monotonic (${ev.id})`)
     prevDayFloat = ev.dayFloat
   }
+  const seenLinks = new Set<string>()
+  const inDegree = new Map<string, number>()
   for (const [a, b] of links) {
-    assert.ok(eventIds.has(a) && eventIds.has(b), `invalid causal link ${a} -> ${b}`)
+    const srcEv = eventById.get(a)
+    const dstEv = eventById.get(b)
+    assert.ok(srcEv && dstEv, `invalid causal link ${a} -> ${b}`)
+    assert.ok(srcEv.dayFloat < dstEv.dayFloat, `non-chronological link ${a} -> ${b}`)
+    const edgeKey = `${a}->${b}`
+    assert.ok(!seenLinks.has(edgeKey), `duplicate causal link ${edgeKey}`)
+    seenLinks.add(edgeKey)
+    inDegree.set(b, (inDegree.get(b) ?? 0) + 1)
+  }
+  for (const ev of events) {
+    if (ev.id === 'e01') continue
+    assert.ok((inDegree.get(ev.id) ?? 0) >= 1, `orphan milestone without incoming link: ${ev.id}`)
   }
 })
 
-test('timeline schematics stay inside their frame across narrow mobile widths', () => {
-  const widths = [238, 249, 260, 276, 278, 288]
-  const h = 84
+test('timeline schematics stay inside their frame across mobile and desktop sizes', () => {
+  const sizes: readonly [number, number][] = [
+    [238, 84],
+    [249, 84],
+    [258, 84],
+    [260, 84],
+    [262, 84],
+    [276, 84],
+    [278, 84],
+    [288, 84],
+    [298, 88],
+  ]
   const padX = 16
   const padY = 8
 
@@ -163,7 +185,7 @@ test('timeline schematics stay inside their frame across narrow mobile widths', 
     seenViz.add(st.viz)
   }
 
-  for (const w of widths) {
+  for (const [w, h] of sizes) {
     const surfW = w + padX * 2 + 64
     const surfH = h + padY * 2 + 16
     const surf = new PixelSurface(surfW, surfH)
@@ -174,10 +196,49 @@ test('timeline schematics stay inside their frame across narrow mobile widths', 
           ? [0.2, 1.5, 2.8, 4.1, 5.4]
           : st.viz === 'boot-recover'
             ? [0.35, 2.5, 4.4]
-            : [0.35, 1.85]
+            : st.viz === 'patch-pack'
+              ? [0.4, 1.8, 3.0, 4.4]
+              : st.viz === 'rom-builder' || st.viz === 'studio-sdk'
+                ? [0.2, 1.1, 2.4]
+                : [0.35, 1.85]
       for (const tSec of phases) {
         surf.clear()
-        drawStationSchematic(surf, padX, padY, w, h, st, tSec, 1)
+        const rects: Array<{ x: number; y: number; w: number; h: number }> = []
+        const texts: Array<{ x: number; y: number; w: number; str: string }> = []
+        const origStrokeRect = surf.strokeRect.bind(surf)
+        const origText = surf.text.bind(surf)
+        surf.strokeRect = (x, y, rw, rh, v) => {
+          rects.push({ x: x | 0, y: y | 0, w: rw | 0, h: rh | 0 })
+          origStrokeRect(x, y, rw, rh, v)
+        }
+        surf.text = (x, y, str, v, clearBg) => {
+          texts.push({ x: x | 0, y: y | 0, w: surf.textWidth(str), str })
+          return origText(x, y, str, v, clearBg)
+        }
+        try {
+          drawStationSchematic(surf, padX, padY, w, h, st, tSec, 1)
+        } finally {
+          surf.strokeRect = origStrokeRect
+          surf.text = origText
+        }
+
+        for (const t of texts) {
+          for (const r of rects) {
+            if (r.h < 10) continue
+            const startsInsideX = t.x > r.x && t.x < r.x + r.w - 1
+            const startsInsideY = t.y > r.y && t.y < r.y + r.h - 1
+            if (startsInsideX && startsInsideY) {
+              assert.ok(
+                t.x + t.w < r.x + r.w,
+                `${st.key} (${st.viz}) text "${t.str}" crosses right border of strokeRect at ${w}x${h} t=${tSec}`,
+              )
+              assert.ok(
+                t.y + 6 < r.y + r.h - 1,
+                `${st.key} (${st.viz}) text "${t.str}" crosses bottom border of strokeRect at ${w}x${h} t=${tSec}`,
+              )
+            }
+          }
+        }
 
         for (let y = 0; y < surfH; y++) {
           for (let x = 0; x < surfW; x++) {
