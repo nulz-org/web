@@ -10,7 +10,11 @@ const TRACK_BY_ID = Object.fromEntries(timelineData.tracks.map(t => [t.id, t])) 
   (typeof timelineData.tracks)[number]
 >
 
-const EVENT_BY_ID = Object.fromEntries(timelineData.events.map((e, idx) => [e.id, { ...e, idx }]))
+const EVENT_BY_ID = Object.fromEntries(timelineData.events.map(e => [e.id, e]))
+
+const STATION_IDX_BY_EVENT_ID: Record<string, number> = Object.fromEntries(
+  STATIONS.filter(st => st.event !== null).map(st => [st.event!.id, st.idx]),
+)
 
 export default function Timeline() {
   const [disp, setDisp] = useState<DisplayMode>('therm')
@@ -130,72 +134,21 @@ export default function Timeline() {
                   <div className={styles.stMeta}>
                     <div className={styles.stMetaLeft}>
                       <span className={styles.tagSolid}>
-                        {timelineData.start} -&gt; {timelineData.end}
+                        {timelineData.end} -&gt; {timelineData.start}
                       </span>
                       <span className={styles.tagWire}>
                         {totalCommits} COMMITS · {totalTokensB}B TOK · 6 CH
                       </span>
                     </div>
-                    <span className={styles.tagDim}>00 / {timelineData.events.length}</span>
+                    <span className={styles.tagDim}>LIVE</span>
                   </div>
                   <h1 className={styles.stTitle}>
-                    From a single SH7058 dump to the <em>nulz</em> ecosystem.
+                    Six channels built from <em>one</em> bare-metal investigation.
                   </h1>
                   <p className={styles.stDesc}>
-                    Interactive chronograph built from git history across six channels and real AI
-                    token telemetry. Scroll to watch channels fork on stage while each breakthrough
-                    locks onto its live instrument schematic.
+                    Newest releases first – scroll from today&apos;s six active channels back to Jul
+                    14.
                   </p>
-                  <div className={styles.stFoot}>
-                    <span className={styles.deskHint}>
-                      SCROLL · <strong>[J/K]</strong> STEP · <strong>[SPACE]</strong> CRUISE ·{' '}
-                      <strong>[D]</strong> DISP
-                    </span>
-                    <span className={styles.mobHint}>
-                      SCROLL · DRAG LEFT RAIL · <strong>PLAY</strong>
-                    </span>
-                    <div className={styles.stLinks}>
-                      <button
-                        type="button"
-                        className={`${styles.jumpBtn} ${styles.jumpPrimary}`}
-                        onClick={ev => {
-                          ev.stopPropagation()
-                          engineRef.current?.scrollToStation(1)
-                        }}
-                      >
-                        START TIMELINE -&gt;
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              )
-            }
-
-            if (st.key === 'finale') {
-              return (
-                <article
-                  key={st.key}
-                  ref={el => {
-                    stationRefs.current[st.idx] = el
-                  }}
-                  className={styles.stationCopy}
-                  onMouseEnter={() => engineRef.current?.setHoverIdx(st.idx)}
-                  onMouseLeave={() => engineRef.current?.setHoverIdx(-1)}
-                  onClick={() => engineRef.current?.scrollToStation(st.idx, false, true)}
-                >
-                  <div className={styles.stMeta}>
-                    <div className={styles.stMetaLeft}>
-                      <span className={styles.tagSolid}>{timelineData.end} · ACTIVE STATE</span>
-                      <span className={styles.tagWire}>
-                        {totalTokensB}B TOK · {totalOutM}M OUT ·{' '}
-                        {timelineData.totals.sessions.toLocaleString('en-US')} SESSIONS
-                      </span>
-                    </div>
-                    <span className={styles.tagDim}>END</span>
-                  </div>
-                  <h2 className={styles.stTitle}>
-                    Six channels built from <em>one</em> bare-metal investigation.
-                  </h2>
                   <div className={styles.endChips}>
                     <a
                       className={styles.eprod}
@@ -234,6 +187,68 @@ export default function Timeline() {
                           </strong>
                         </span>
                       ))}
+                      <span className={styles.deskHint}>
+                        {' '}
+                        · <strong>[J/K]</strong> · <strong>[SPACE]</strong> · <strong>[D]</strong>
+                      </span>
+                      <span className={styles.mobHint}>
+                        {' '}
+                        · <strong>RAIL</strong> · <strong>PLAY</strong>
+                      </span>
+                    </span>
+                    <div className={styles.stLinks}>
+                      <button
+                        type="button"
+                        className={`${styles.jumpBtn} ${styles.jumpPrimary}`}
+                        onClick={ev => {
+                          ev.stopPropagation()
+                          engineRef.current?.scrollToStation(1)
+                        }}
+                      >
+                        TRACE BACK -&gt;
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              )
+            }
+
+            if (st.key === 'finale') {
+              return (
+                <article
+                  key={st.key}
+                  ref={el => {
+                    stationRefs.current[st.idx] = el
+                  }}
+                  className={styles.stationCopy}
+                  onMouseEnter={() => engineRef.current?.setHoverIdx(st.idx)}
+                  onMouseLeave={() => engineRef.current?.setHoverIdx(-1)}
+                  onClick={() => engineRef.current?.scrollToStation(st.idx, false, true)}
+                >
+                  <div className={styles.stMeta}>
+                    <div className={styles.stMetaLeft}>
+                      <span className={styles.tagSolid}>{timelineData.start} · DAY 1 ORIGIN</span>
+                      <span className={styles.tagWire}>
+                        {totalTokensB}B TOK · {totalOutM}M OUT ·{' '}
+                        {timelineData.totals.sessions.toLocaleString('en-US')} SESSIONS
+                      </span>
+                    </div>
+                    <span className={styles.tagDim}>00 / {timelineData.events.length}</span>
+                  </div>
+                  <h2 className={styles.stTitle}>
+                    Where it all started: <em>one</em> 1 MiB SH7058 dump.
+                  </h2>
+                  <p className={styles.stDesc}>
+                    Every channel above traces back to this single raw ROM read on Jul 14, 2026 –
+                    before the disassembler, virtual ECU, MFD firmware, or desktop suite existed.
+                  </p>
+                  <div className={styles.stFoot}>
+                    <span className={styles.deskHint}>
+                      <strong>[K]</strong> STEP UP · <strong>[HOME]</strong> LATEST ·{' '}
+                      <strong>[D]</strong> DISP
+                    </span>
+                    <span className={styles.mobHint}>
+                      DRAG RAIL UP · <strong>LATEST</strong>
                     </span>
                     <div className={styles.stLinks}>
                       <button
@@ -244,7 +259,7 @@ export default function Timeline() {
                           engineRef.current?.scrollToStation(0)
                         }}
                       >
-                        ^ REPLAY FROM JUL 14
+                        ^ BACK TO LATEST
                       </button>
                     </div>
                   </div>
@@ -253,6 +268,7 @@ export default function Timeline() {
             }
 
             const e = st.event!
+            const sigNum = Number(e.id.slice(1))
             const tr = TRACK_BY_ID[e.track]
             const up = timelineData.links
               .filter(([, b]) => b === e.id)
@@ -282,7 +298,7 @@ export default function Timeline() {
                     <span className={styles.tagEra}>{e.fact}</span>
                   </div>
                   <span className={styles.tagDim}>
-                    {String(st.idx).padStart(2, '0')} / {timelineData.events.length}
+                    {String(sigNum).padStart(2, '0')} / {timelineData.events.length}
                   </span>
                 </div>
                 <h2 className={styles.stTitle}>{e.title}</h2>
@@ -300,7 +316,7 @@ export default function Timeline() {
                         className={`${styles.jumpBtn} ${styles.deskLink}`}
                         onClick={ev => {
                           ev.stopPropagation()
-                          engineRef.current?.scrollToStation(u.idx + 1)
+                          engineRef.current?.scrollToStation(STATION_IDX_BY_EVENT_ID[u.id])
                         }}
                       >
                         &lt;- {u.short}
@@ -313,7 +329,7 @@ export default function Timeline() {
                         className={`${styles.jumpBtn} ${styles.deskLink}`}
                         onClick={ev => {
                           ev.stopPropagation()
-                          engineRef.current?.scrollToStation(d.idx + 1)
+                          engineRef.current?.scrollToStation(STATION_IDX_BY_EVENT_ID[d.id])
                         }}
                       >
                         {d.short} -&gt;

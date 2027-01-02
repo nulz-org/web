@@ -161,16 +161,18 @@ for (let d = 1; d < TOTAL_DAYS; d++) {
   DAY_LEFT_Y[d] = DAY_LEFT_Y[d - 1] + step
 }
 
-function dayToLeftY(dayFloat: number) {
+const MAX_LEFT_Y = DAY_LEFT_Y[TOTAL_DAYS - 1]
+
+function rawDayToLeftY(dayFloat: number) {
   const c = Math.max(0, Math.min(TOTAL_DAYS - 1, dayFloat))
   const i0 = Math.floor(c)
   const i1 = Math.min(TOTAL_DAYS - 1, i0 + 1)
   return DAY_LEFT_Y[i0] + (c - i0) * (DAY_LEFT_Y[i1] - DAY_LEFT_Y[i0])
 }
 
-function leftYToDay(ly: number) {
+function rawLeftYToDay(ly: number) {
   if (ly <= DAY_LEFT_Y[0]) return 0
-  if (ly >= DAY_LEFT_Y[TOTAL_DAYS - 1]) return TOTAL_DAYS - 1
+  if (ly >= MAX_LEFT_Y) return TOTAL_DAYS - 1
   let lo = 0
   let hi = TOTAL_DAYS - 1
   while (lo + 1 < hi) {
@@ -182,20 +184,31 @@ function leftYToDay(ly: number) {
   return lo + (ly - DAY_LEFT_Y[lo]) / span
 }
 
+// Newest-first vertical projection: timelineData.end sits at leftY = 0, start sits at MAX_LEFT_Y
+function dayToLeftY(dayFloat: number) {
+  return MAX_LEFT_Y - rawDayToLeftY(dayFloat)
+}
+
+function leftYToDay(ly: number) {
+  return rawLeftYToDay(MAX_LEFT_Y - ly)
+}
+
+const REV_EVENTS = EVENTS.slice().reverse()
+
 export const STATION_PITCH = 204
 
 export const STATIONS: StationMeta[] = [
   {
     idx: 0,
     key: 'intro',
-    leftY: -36,
+    leftY: -26,
     rightY: 0,
-    day: 0,
+    day: TOTAL_DAYS - 1,
     event: null,
-    viz: 'intro-boot',
-    trackIdx: 0,
+    viz: 'eco-topo',
+    trackIdx: 5,
   },
-  ...EVENTS.map((e, i) => ({
+  ...REV_EVENTS.map((e, i) => ({
     idx: i + 1,
     key: e.id,
     leftY: dayToLeftY(e.dayFloat),
@@ -208,12 +221,12 @@ export const STATIONS: StationMeta[] = [
   {
     idx: EVENTS.length + 1,
     key: 'finale',
-    leftY: DAY_LEFT_Y[TOTAL_DAYS - 1] + 26,
+    leftY: MAX_LEFT_Y + 36,
     rightY: (EVENTS.length + 1) * STATION_PITCH,
-    day: TOTAL_DAYS - 1,
+    day: 0,
     event: null,
-    viz: 'eco-topo',
-    trackIdx: 5,
+    viz: 'intro-boot',
+    trackIdx: 0,
   },
 ]
 
@@ -732,15 +745,21 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     const mapY0 = topH + 5
     const mapH = Math.max(20, curActiveH - topH - BOT_H - 10)
     const t = Math.max(0, Math.min(1, (p.y - mapY0) / mapH))
-    const targetDay = t * (TOTAL_DAYS - 1)
+    const targetDay = (1 - t) * (TOTAL_DAYS - 1)
     let bestRy = t * MAX_RIGHT_Y
-    for (let i = 0; i < STATIONS.length - 1; i++) {
-      const a = STATIONS[i]
-      const b = STATIONS[i + 1]
-      if (targetDay >= a.day && targetDay <= b.day) {
-        const f = b.day > a.day ? (targetDay - a.day) / (b.day - a.day) : 0
-        bestRy = a.rightY + f * (b.rightY - a.rightY)
-        break
+    if (t <= 0) {
+      bestRy = 0
+    } else if (t >= 1) {
+      bestRy = MAX_RIGHT_Y
+    } else {
+      for (let i = 0; i < STATIONS.length - 1; i++) {
+        const a = STATIONS[i]
+        const b = STATIONS[i + 1]
+        if (targetDay <= a.day && targetDay >= b.day) {
+          const f = a.day > b.day ? (a.day - targetDay) / (a.day - b.day) : 0
+          bestRy = a.rightY + f * (b.rightY - a.rightY)
+          break
+        }
       }
     }
     scrollToRightY(bestRy, true)
@@ -1237,7 +1256,8 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     let activeChannels = 0
     for (let ti = 0; ti < TRACKS.length; ti++) {
       const birthY = leftToY(dayToLeftY(TRACKS[ti].birthDay))
-      const rev = ti === 0 ? 1 : Math.max(0, Math.min(1, (viewY1 + 10 - birthY) / 88))
+      // Keep child lanes at full reveal while birthY is visible; fade out only as birthY exits viewY0
+      const rev = ti === 0 ? 1 : Math.max(0, Math.min(1, (birthY - (viewY0 - 30)) / 48))
       trackReveal[ti] = rev
       if (rev > 0.35) {
         activeChannels++
@@ -1325,32 +1345,35 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
       rowDayInt = new Int16Array(wfRows + 32)
       rowDayFrac = new Float32Array(wfRows + 32)
     }
-    const maxLy = DAY_LEFT_Y[TOTAL_DAYS - 1]
-    let dCur = 0
+    const maxLy = MAX_LEFT_Y
+    let dCur = TOTAL_DAYS - 1
     for (let r = 0; r < wfRows; r++) {
       const ly = camLeftY + (viewY0 + r * 3 - leftAnchor)
-      if (ly <= 0) {
-        rowDayInt[r] = 0
-        rowDayFrac[r] = 0
-      } else if (ly >= maxLy) {
+      const revLy = maxLy - ly
+      if (revLy >= maxLy) {
         rowDayInt[r] = TOTAL_DAYS - 1
         rowDayFrac[r] = 0
+      } else if (revLy <= 0) {
+        rowDayInt[r] = 0
+        rowDayFrac[r] = 0
       } else {
-        while (dCur + 1 < TOTAL_DAYS && DAY_LEFT_Y[dCur + 1] <= ly) dCur++
+        while (dCur > 0 && DAY_LEFT_Y[dCur] > revLy) dCur--
         const span = DAY_LEFT_Y[dCur + 1] - DAY_LEFT_Y[dCur]
         rowDayInt[r] = dCur
-        rowDayFrac[r] = span > 0.001 ? (ly - DAY_LEFT_Y[dCur]) / span : 0
+        rowDayFrac[r] = span > 0.001 ? (revLy - DAY_LEFT_Y[dCur]) / span : 0
       }
     }
 
-    const rawEndY = leftToY(maxLy)
-    const fullEndY = Math.min(viewY1, rawEndY | 0)
+    const rawTopY = leftToY(0)
+    const rawBotY = leftToY(maxLy)
+    const fullStartY = Math.max(viewY0, rawTopY | 0)
+    const introBusY = leftToY(STATIONS[0].leftY) | 0
     const finaleY = leftToY(STATIONS[lastIdx].leftY) | 0
     const tailLen = 12
     const minHw = isSplitMob ? 2 : 4
     const maxHwScale = laneW * 0.4
-    if (rawEndY >= viewY0 + 4 && rawEndY <= viewY1 - 4) {
-      s.hline(lanesX0 - 2, railX, rawEndY | 0, 32, 3)
+    if (rawTopY >= viewY0 + 4 && rawTopY <= viewY1 - 4) {
+      s.hline(lanesX0 - 2, railX, rawTopY | 0, 32, 3)
     }
     for (let ti = 0; ti < TRACKS.length; ti++) {
       const tr = TRACKS[ti]
@@ -1359,10 +1382,10 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
       const reveal = trackReveal[ti]
       if (reveal <= 0.01) continue
 
-      const birthY = leftToY(DAY_LEFT_Y[tr.birthDay])
-      if (birthY < viewY1 + 20) {
-        const startY = Math.max(viewY0, birthY | 0)
-        const endY = Math.round(startY + (fullEndY - startY) * reveal)
+      const birthY = leftToY(dayToLeftY(tr.birthDay))
+      if (birthY > viewY0 - 20) {
+        const startY = fullStartY
+        const endY = Math.min(viewY1, birthY | 0)
 
         const heatArr = TRACK_HEAT[ti]
         const revMul = reveal * (dimmed ? 0.25 : 1)
@@ -1383,26 +1406,28 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
           s.heatRect(cx - hw, sy, hw * 2, sh, inten)
         }
 
-        // Tapered decay tail after the final recorded day so active lanes merge cleanly into the finale bus
-        if (reveal > 0.7 && rawEndY < viewY1 + 2) {
+        // Tapered decay tail above the latest recorded day into the top live ecosystem bus
+        if (reveal > 0.7 && rawTopY > viewY0 - 2) {
           const lastInten = heatArr[TOTAL_DAYS - 1] * revMul
           if (lastInten > 0.015) {
             const baseHw = Math.max(minHw, Math.round(lastInten * maxHwScale))
+            const minTopY = Math.max(viewY0, introBusY + 2)
             for (let step = 0; step < 4; step++) {
-              const ty = (rawEndY | 0) + step * 3
-              if (ty >= viewY1 || ty >= finaleY - 2) break
+              const tyBot = (rawTopY | 0) - step * 3
+              if (tyBot <= minTopY) break
               const k = 1 - (step + 1) / 4.5
               const thw = Math.max(1, Math.round(baseHw * k))
-              const tsh = Math.min(3, Math.min(viewY1, finaleY - 2) - ty)
-              if (tsh > 0) s.heatRect(cx - thw, ty, thw * 2, tsh, lastInten * k * 0.85)
+              const ty0 = Math.max(minTopY, tyBot - 3)
+              const tsh = tyBot - ty0
+              if (tsh > 0) s.heatRect(cx - thw, ty0, thw * 2, tsh, lastInten * k * 0.85)
             }
           }
         }
 
         for (const ph of PHASES) {
           if (ph.trackIdx !== ti) continue
-          const py0 = Math.max(viewY0, leftToY(dayToLeftY(ph.d0)) | 0)
-          const py1 = Math.min(endY, leftToY(dayToLeftY(ph.d1)) | 0)
+          const py0 = Math.max(startY, leftToY(dayToLeftY(ph.d1)) | 0)
+          const py1 = Math.min(endY, leftToY(dayToLeftY(ph.d0)) | 0)
           if (py1 - py0 > 4) {
             const phw = isSplitMob ? 3 : 4
             s.hatchedRect(
@@ -1421,25 +1446,34 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
           s.vline(cx, startY, endY, Math.round((dimmed ? 55 : 150) * reveal))
           const pOff = ((tSec * 52 + ti * 37) % Math.max(24, endY - startY)) | 0
           if (!dimmed && reveal > 0.5)
-            s.vline(cx, startY + pOff, Math.min(endY, startY + pOff + 5), 225)
+            s.vline(cx, Math.max(startY, endY - pOff - 5), endY - pOff, 225)
         }
 
-        // Terminal lead from the last day into the collective finale bus
-        if (reveal > 0.7 && rawEndY < viewY1 + 4 && finaleY > (rawEndY | 0)) {
-          const leadY0 = Math.max(viewY0, rawEndY | 0)
-          const leadY1 = Math.min(viewY1, finaleY)
-          const leadCol = Math.round((dimmed ? 48 : bestSt.idx === lastIdx ? 185 : 112) * reveal)
+        // Top lead from the latest recorded day into the collective live ecosystem bus
+        if (reveal > 0.7 && rawTopY > viewY0 - 4 && introBusY < (rawTopY | 0)) {
+          const leadY0 = Math.max(viewY0, introBusY)
+          const leadY1 = Math.min(viewY1, rawTopY | 0)
+          const leadCol = Math.round((dimmed ? 48 : bestSt.idx === 0 ? 185 : 112) * reveal)
           if (leadY1 > leadY0) {
             s.vline(cx, leadY0, leadY1, leadCol)
-            const leadSpan = finaleY - (rawEndY | 0)
-            if (!dimmed && leadSpan > tailLen && bestSt.idx === lastIdx) {
+            const leadSpan = (rawTopY | 0) - introBusY
+            if (!dimmed && leadSpan > tailLen && bestSt.idx === 0) {
               const pu = (tSec * 1.4 + ti * 0.17) % 1
-              const pyPulse = Math.round((rawEndY | 0) + pu * leadSpan)
+              const pyPulse = Math.round((rawTopY | 0) - pu * leadSpan)
               if (pyPulse >= viewY0 && pyPulse <= viewY1) s.fillRect(cx - 1, pyPulse, 3, 2, 235)
             }
           }
-          if (finaleY >= viewY0 + 1 && finaleY <= viewY1 - 1) {
-            s.fillRect(cx - 1, finaleY - 1, 3, 3, Math.min(245, leadCol + 35))
+          if (introBusY >= viewY0 + 1 && introBusY <= viewY1 - 1) {
+            s.fillRect(cx - 1, introBusY - 1, 3, 3, Math.min(245, leadCol + 35))
+          }
+        }
+
+        // Root lead connecting Day 1 origin diamond at bottom into VQ-FW lane
+        if (ti === 0 && rawBotY < viewY1 + 4 && finaleY > (rawBotY | 0)) {
+          const rootY0 = Math.max(viewY0, rawBotY | 0)
+          const rootY1 = Math.min(viewY1, finaleY)
+          if (rootY1 > rootY0) {
+            s.vline(cx, rootY0, rootY1, dimmed ? 48 : bestSt.idx === lastIdx ? 185 : 112, 2)
           }
         }
 
@@ -1447,23 +1481,20 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
           const pTrack = TRACK_BY_ID[tr.parent]
           const px = laneCenter(pTrack.idx)
           const by = birthY | 0
-          const py = by - 12
+          const py = by + 12
           const bendX = px + Math.min(isSplitMob ? 6 : 12, Math.abs(cx - px))
-          const tipX = Math.round(bendX + (cx - bendX) * reveal)
           const col = Math.round((dimmed ? 60 : 215) * reveal)
           s.line(px, py, bendX, by, col)
-          s.hline(bendX, tipX, by, col)
+          s.hline(bendX, cx, by, col)
           const u = (tSec * 1.15 + ti * 0.23) % 1
-          s.circle(Math.round(bendX + (tipX - bendX) * u), by, 2, 255, true)
-          if (reveal > 0.72) {
-            s.diamond(cx, by, isSplitMob ? 4 : 5, 255, true)
-            if (!isSplitMob) {
-              const bw = s.textWidth(tr.code) + 6
-              const bx = Math.max(lanesX0, Math.min(railX - bw - 4, cx - (bw >> 1)))
-              const pyPill = by - 16
-              s.pill(bx, pyPill, tr.code, 225, false)
-              placedLabels.push({ x: bx, y: pyPill, w: bw, h: 11 })
-            }
+          s.circle(Math.round(bendX + (cx - bendX) * u), by, 2, Math.round(255 * reveal), true)
+          s.diamond(cx, by, isSplitMob ? 4 : 5, Math.round(255 * reveal), true)
+          if (!isSplitMob && reveal > 0.5 && by + 6 < viewY1 - 11) {
+            const bw = s.textWidth(tr.code) + 6
+            const bx = Math.max(lanesX0, Math.min(railX - bw - 4, cx - (bw >> 1)))
+            const pyPill = by + 6
+            s.pill(bx, pyPill, tr.code, Math.round(225 * reveal), false)
+            placedLabels.push({ x: bx, y: pyPill, w: bw, h: 11 })
           }
         }
       }
@@ -1622,8 +1653,6 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
             }
           }
         } else if (st.key === 'intro') {
-          s.diamond(nx, ny, isAct ? 6 : 4, Math.round(255 * focus), true)
-        } else if (st.key === 'finale') {
           const x0 = laneCenter(0)
           const x1 = laneCenter(TRACKS.length - 1)
           s.hline(x0, x1, ny, Math.round((isAct ? 210 : 145) * focus))
@@ -1631,6 +1660,8 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
             const bu = (tSec * 1.1) % 1
             s.fillRect(Math.round(x0 + (x1 - x0) * bu) - 1, ny - 1, 3, 3, 245)
           }
+          s.diamond(nx, ny, isAct ? 6 : 4, Math.round(255 * focus), true)
+        } else if (st.key === 'finale') {
           s.diamond(nx, ny, isAct ? 6 : 4, Math.round(255 * focus), true)
         }
 
@@ -1703,10 +1734,9 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
             cache.width = cardWidthPx
             domEl.style.width = `${cardWidthPx}px`
           }
-          const cardMaxH = st.idx === STATIONS.length - 1 ? 0 : maxCardHeightPx
-          if (cache.maxH !== cardMaxH) {
-            cache.maxH = cardMaxH
-            domEl.style.maxHeight = cardMaxH === 0 ? 'none' : `${cardMaxH}px`
+          if (cache.maxH !== maxCardHeightPx) {
+            cache.maxH = maxCardHeightPx
+            domEl.style.maxHeight = `${maxCardHeightPx}px`
           }
           const copyYpx = Math.round((schY + schH + 2 - viewY0) * scaleY)
           if (cache.y !== copyYpx) {
@@ -1732,18 +1762,20 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
     s.strokeRect(mapX - 1, mapY0 - 1, mapW + 2, mapH + 2, state.draggingRibbon ? 235 : 62)
     const ribbonW = mapW - 3
     for (let py = 0; py < mapH; py++) {
-      const d = Math.min(TOTAL_DAYS - 1, ((py * TOTAL_DAYS) / mapH) | 0)
+      const d = Math.max(0, TOTAL_DAYS - 1 - (((py * TOTAL_DAYS) / mapH) | 0))
       const rh = DAY_RIBBON_HEAT[d]
       if (rh > 0.015) s.heatRect(mapX, mapY0 + py, ribbonW, 1, rh)
       const tv = DAY_RIBBON_TOK[d]
       if (tv > 0) s.hline(mapX + mapW - 2, mapX + mapW - 1, mapY0 + py, tv)
     }
-    const visDay0 = Math.max(0, leftYToDay(camLeftY - (leftAnchor - viewY0)))
-    const visDay1 = Math.min(TOTAL_DAYS - 1, leftYToDay(camLeftY + (viewY1 - leftAnchor)))
-    const brY0 = Math.round(mapY0 + (visDay0 / (TOTAL_DAYS - 1)) * (mapH - 1))
-    const brY1 = Math.max(brY0 + 8, Math.round(mapY0 + (visDay1 / (TOTAL_DAYS - 1)) * (mapH - 1)))
+    const dayToMapY = (d: number) =>
+      Math.round(mapY0 + ((TOTAL_DAYS - 1 - d) / (TOTAL_DAYS - 1)) * (mapH - 1))
+    const visDayTop = Math.min(TOTAL_DAYS - 1, leftYToDay(camLeftY - (leftAnchor - viewY0)))
+    const visDayBot = Math.max(0, leftYToDay(camLeftY + (viewY1 - leftAnchor)))
+    const brY0 = dayToMapY(visDayTop)
+    const brY1 = Math.max(brY0 + 8, dayToMapY(visDayBot))
     s.strokeRect(mapX - 2, brY0, mapW + 4, Math.min(mapY0 + mapH - brY0, brY1 - brY0), 235)
-    const rMapY = Math.round(mapY0 + (smoothDay / (TOTAL_DAYS - 1)) * (mapH - 1))
+    const rMapY = dayToMapY(smoothDay)
     if (state.draggingRibbon) {
       s.fillRect(mapX - 3, rMapY - 1, mapW + 7, 3, 255)
     } else {
@@ -1767,7 +1799,7 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
       const born = trackReveal[ti] > 0.35
       const isOwner =
         (bestSt.event !== null && bestSt.event.track === tr.id) ||
-        (bestSt.key === 'intro' && ti === 0)
+        (bestSt.key === 'finale' && ti === 0)
       const isFocused = state.focusTrack === tr.id
       const flashAge =
         born && state.spawnFlash[ti] > 0 ? Math.min(1, (nowMs - state.spawnFlash[ti]) / 680) : 1
@@ -1804,8 +1836,8 @@ export function mountTimelineEngine(opts: MountOptions): TimelineEngineHandle {
         h: 24,
         action: () => {
           if (!born) {
-            const first = EVENTS.find(e => e.track === tr.id)
-            if (first) scrollToStation(first.idx + 1)
+            const birthStation = STATIONS.filter(st => st.event?.track === tr.id).pop()
+            if (birthStation) scrollToStation(birthStation.idx)
           } else {
             state.focusTrack = state.focusTrack === tr.id ? null : tr.id
           }

@@ -43,21 +43,18 @@ export function drawStationSchematic(
 
   const totalTokensB = (timelineData.totals.tokensTotal / 1e9).toFixed(1)
   const peakTokM = Math.max(1, timelineData.totals.peakDayTokensB * 1000)
+  const sigNum = e ? Number(e.id.slice(1)) : 0
   const wideHdrL = e
-    ? `SIG ${String(st.idx).padStart(2, '0')} // ${TRACK_MAP[e.track].code}`
+    ? `SIG ${String(sigNum).padStart(2, '0')} // ${TRACK_MAP[e.track].code}`
     : st.key === 'intro'
-      ? 'SIG 00 // CARRIER BOOT'
-      : `SIG ${String(st.idx).padStart(2, '0')} // LIVE ECOSYSTEM`
-  const shortHdrL = e
-    ? wideHdrL
-    : st.key === 'intro'
-      ? 'SIG 00 // BOOT'
-      : `SIG ${String(st.idx).padStart(2, '0')} // ECOSYSTEM`
+      ? 'LIVE // NULZ ECOSYSTEM'
+      : 'SIG 00 // DAY 1 ORIGIN'
+  const shortHdrL = e ? wideHdrL : st.key === 'intro' ? 'LIVE // ECOSYSTEM' : 'SIG 00 // ORIGIN'
   const hdrR = e
     ? `${e.date} ${e.kind}`
     : st.key === 'intro'
       ? `${timelineData.days}D · ${totalTokensB}B TOK`
-      : `${timelineData.end} ALL`
+      : `${timelineData.start} BOOT`
   const hdrL = s.textWidth(wideHdrL) + s.textWidth(hdrR) + 8 <= iw ? wideHdrL : shortHdrL
   s.text(x0 + 6, y0 + 4, hdrL, sc(245))
   s.text(x0 + w - s.textWidth(hdrR) - 6, y0 + 4, hdrR, sc(170))
@@ -93,11 +90,10 @@ export function drawStationSchematic(
     s.vline(scanX, iy + 2, iy + ih - 3, sc(175), 2)
     s.diamond(scanX, midY, 4, sc(255), true)
     s.pill(ix + 3, iy + 1, 'CARRIER LOCK · SH7058', sc(235), false)
-    s.text(
-      ix + 3,
-      iy + ih - 8,
-      `${timelineData.totals.commits.toLocaleString('en-US')} COMMITS · ${totalTokensB}B TOK · ${timelineData.tracks.length} CH`,
-      sc(165),
+    footText(
+      `${timelineData.start} · DAY 1 · 1 MIB SH7058 DUMP`,
+      `${timelineData.start} · DAY 1 · SH7058 DUMP`,
+      165,
     )
   } else if (viz === 'boot-root') {
     const cols = 16

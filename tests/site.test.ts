@@ -162,6 +162,27 @@ test('timeline dataset satisfies date, commit, token, and link invariants', () =
     if (ev.id === 'e01') continue
     assert.ok((inDegree.get(ev.id) ?? 0) >= 1, `orphan milestone without incoming link: ${ev.id}`)
   }
+
+  // Presentation order is newest-first while leftY and rightY stay strictly monotonic down the page
+  assert.equal(STATIONS[0].key, 'intro')
+  assert.equal(STATIONS[0].day, days - 1)
+  assert.equal(STATIONS[0].viz, 'eco-topo')
+  assert.equal(STATIONS[STATIONS.length - 1].key, 'finale')
+  assert.equal(STATIONS[STATIONS.length - 1].day, 0)
+  assert.equal(STATIONS[STATIONS.length - 1].viz, 'intro-boot')
+  for (let i = 1; i < STATIONS.length; i++) {
+    assert.ok(
+      STATIONS[i].leftY > STATIONS[i - 1].leftY,
+      `STATIONS[${i}].leftY must strictly increase`,
+    )
+    assert.ok(
+      STATIONS[i].rightY > STATIONS[i - 1].rightY,
+      `STATIONS[${i}].rightY must strictly increase`,
+    )
+    assert.ok(STATIONS[i].day <= STATIONS[i - 1].day, `STATIONS[${i}].day must run newest-first`)
+  }
+  assert.equal(STATIONS[1].event?.id, events[events.length - 1].id)
+  assert.equal(STATIONS[STATIONS.length - 2].event?.id, events[0].id)
 })
 
 test('timeline schematics stay inside their frame across mobile and desktop sizes', () => {
